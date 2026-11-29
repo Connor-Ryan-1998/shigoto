@@ -1,0 +1,48 @@
+# Self-hosting Shigoto from published images.
+# Guide: https://connor-ryan-1998.github.io/shigoto/guide/install.html
+#
+# Copy selfhost.env.example to .env next to this file and fill it in, then:
+#   docker compose -f compose.selfhost.yml up -d --wait db
+#   docker compose -f compose.selfhost.yml up -d app
+#
+# The app listens on 127.0.0.1:8080 only. Put a TLS reverse proxy in front
+# of it; PostgreSQL is not published at all. Upgrade by changing both image
+# tags to the same new release after taking a backup.
+
+services:
+  db:
+    image: ghcr.io/connor-ryan-1998/shigoto-postgres:v0.1.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shigoto
+      POSTGRES_DB: shigoto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shigoto -d shigoto"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ghcr.io/connor-ryan-1998/shigoto:v0.1.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SHIGOTO_DATABASE_URL: postgres://shigoto:${POSTGRES_PASSWORD}@db:5432/shigoto?sslmode=disable
+      SHIGOTO_FILES_DIR: /data/files
+    volumes:
+      - files:/data/files
+    ports:
+      - "127.0.0.1:8080:8080"
+    # No container healthcheck: the image is built FROM scratch and has no
+    # shell or curl. Probe http://127.0.0.1:8080/healthz from the proxy or
+    # your monitoring instead.
+
+volumes:
+  pgdata:
+  files:
