@@ -255,9 +255,21 @@ gh api --method PUT repos/Connor-Ryan-1998/shigoto/private-vulnerability-reporti
 ```
 
 Upload `docs/social-preview.png` in **Settings → General → Social preview**.
-Keep the About description/topics accurate; add a homepage only when a public
-docs site or demo exists. Choose real, bounded contributor tasks before opening
+Keep the About description/topics accurate. Choose real, bounded contributor tasks before opening
 issues labelled `good first issue`.
+
+The website at <https://connor-ryan-1998.github.io/shigoto/> is GitHub Pages
+serving `docs/` from `main` (classic build, no deploy workflow). `docs/index.html`
+is hand-written; `docs/guide/*.md` render with `docs/_layouts/default.html`.
+Contributor docs are listed under `exclude:` in `docs/_config.yml`; add any new
+non-guide Markdown there. Preview with `task docs:build` and
+`python3 -m http.server -d docs/_site 4000` (open `/shigoto/`); `task docs:check`
+adds the offline link check that `pages-check.yml` runs in CI. One-time setup:
+
+```bash
+gh api --method POST repos/Connor-Ryan-1998/shigoto/pages -f 'source[branch]=main' -f 'source[path]=/docs'
+gh repo edit Connor-Ryan-1998/shigoto --homepage https://connor-ryan-1998.github.io/shigoto/
+```
 
 For a release, merge and push the reviewed change to `main`, wait for its
 verification/audit/image jobs to pass, then tag that exact commit:

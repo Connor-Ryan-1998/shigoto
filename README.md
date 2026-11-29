@@ -8,6 +8,8 @@ Australian businesses. One Go binary, an embedded Svelte UI and PostgreSQL.
 [![Release](https://img.shields.io/github/v/release/Connor-Ryan-1998/shigoto)](https://github.com/Connor-Ryan-1998/shigoto/releases)
 [![Container](https://img.shields.io/badge/container-GHCR-blue)](https://github.com/Connor-Ryan-1998/shigoto/pkgs/container/shigoto)
 
+**Website and self-hosting guide: <https://connor-ryan-1998.github.io/shigoto/>**
+
 ![Shigoto dashboard with receivables, cash flow and outstanding work](docs/screenshots/dashboard.png)
 
 ## Features
@@ -73,7 +75,7 @@ Fictional sandbox data only. Click to enlarge.
 
 ## Documentation and contributing
 
-- [Configuration, SSO and email](docs/development.md#configuration)
+- [Self-hosting guide](https://connor-ryan-1998.github.io/shigoto/guide/): [install](https://connor-ryan-1998.github.io/shigoto/guide/install.html), [configuration](https://connor-ryan-1998.github.io/shigoto/guide/configuration.html), [integrations](https://connor-ryan-1998.github.io/shigoto/guide/integrations.html), [backups and upgrades](https://connor-ryan-1998.github.io/shigoto/guide/backups-upgrades.html)
 - [Development and operations](docs/development.md) · [Testing](docs/testing.md)
 - [Contributing](CONTRIBUTING.md) · [Interface standards](docs/ui-standards.md)
 - [Questions](https://github.com/Connor-Ryan-1998/shigoto/discussions) · [Security](SECURITY.md)
