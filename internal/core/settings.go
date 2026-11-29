@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	shigotomail "shigoto/internal/mail"
 )
 
 // OrgSettings is the full set of an org's editable settings: identity,
@@ -210,6 +213,18 @@ func GetSettings(ctx context.Context, q Querier, orgID int64) (OrgSettings, erro
 		return OrgSettings{}, ErrNotFound
 	}
 	return s, err
+}
+
+// EmailOrg returns orgID's business details for email headers and footers.
+// Email content must never fail on a settings lookup, so any error is
+// logged and only fallbackName is returned.
+func EmailOrg(ctx context.Context, q Querier, orgID int64, fallbackName string) shigotomail.Org {
+	s, err := GetSettings(ctx, q, orgID)
+	if err != nil {
+		slog.Error("loading org for email failed", "org_id", orgID, "error", err)
+		return shigotomail.Org{Name: fallbackName}
+	}
+	return shigotomail.Org{Name: s.Name, Address: s.Address, Phone: s.Phone, Email: s.Email}
 }
 
 // UpdateSettings validates in (returning ErrInvalidInput wrapped with the
