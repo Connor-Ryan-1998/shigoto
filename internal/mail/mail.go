@@ -4,7 +4,9 @@ package mail
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"mime"
@@ -73,6 +75,21 @@ func writeQuotedPrintable(w io.Writer, s string) error {
 	return qw.Close()
 }
 
+// messageID returns a unique RFC 5322 Message-ID using the sender's
+// domain, or "localhost" when from has no usable domain. Spam filters
+// penalise mail without one.
+func messageID(from string) (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("mail: message id: %w", err)
+	}
+	domain := "localhost"
+	if i := strings.LastIndex(from, "@"); i >= 0 && i < len(from)-1 {
+		domain = sanitizeHeader(from[i+1:])
+	}
+	return "<" + hex.EncodeToString(b[:]) + "@" + domain + ">", nil
+}
+
 // buildMessage renders msg as a multipart/alternative message with CRLF
 // line endings throughout.
 func buildMessage(from string, msg Message) ([]byte, error) {
@@ -113,10 +130,17 @@ func buildMessage(from string, msg Message) ([]byte, error) {
 		return nil, fmt.Errorf("mail: closing multipart writer: %w", err)
 	}
 
+	msgID, err := messageID(from)
+	if err != nil {
+		return nil, err
+	}
+
 	var raw bytes.Buffer
 	raw.WriteString("From: " + from + "\r\n")
 	raw.WriteString("To: " + to + "\r\n")
 	raw.WriteString("Subject: " + subject + "\r\n")
+	raw.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
+	raw.WriteString("Message-ID: " + msgID + "\r\n")
 	raw.WriteString("MIME-Version: 1.0\r\n")
 	raw.WriteString("Content-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n")
 	raw.WriteString("\r\n")

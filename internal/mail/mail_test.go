@@ -2,11 +2,51 @@ package mail
 
 import (
 	"mime"
+	netmail "net/mail"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"shigoto/internal/config"
 )
+
+func TestBuildMessageHasDate(t *testing.T) {
+	raw, err := buildMessage("noreply@example.com", Message{To: "a@example.com", Subject: "s", Text: "t"})
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
+	d, err := netmail.ParseDate(headerValue(t, raw, "Date"))
+	if err != nil || time.Since(d) > time.Minute || time.Since(d) < -time.Minute {
+		t.Fatalf("Date = %v, err %v; want a parseable time within a minute of now", d, err)
+	}
+}
+
+func TestBuildMessageHasUniqueMessageID(t *testing.T) {
+	re := regexp.MustCompile(`^<[0-9a-f]{32}@example\.com>$`)
+	a, err := buildMessage("noreply@example.com", Message{To: "a@example.com", Subject: "s", Text: "t"})
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
+	b, err := buildMessage("noreply@example.com", Message{To: "a@example.com", Subject: "s", Text: "t"})
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
+	ida, idb := headerValue(t, a, "Message-ID"), headerValue(t, b, "Message-ID")
+	if !re.MatchString(ida) || ida == idb {
+		t.Fatalf("Message-IDs %q, %q; want distinct <32 hex@example.com>", ida, idb)
+	}
+}
+
+func TestBuildMessageMessageIDFallbackDomain(t *testing.T) {
+	raw, err := buildMessage("noreply", Message{To: "a@example.com", Subject: "s", Text: "t"})
+	if err != nil {
+		t.Fatalf("buildMessage: %v", err)
+	}
+	if id := headerValue(t, raw, "Message-ID"); !regexp.MustCompile(`^<[0-9a-f]{32}@localhost>$`).MatchString(id) {
+		t.Fatalf("Message-ID = %q, want localhost fallback domain", id)
+	}
+}
 
 func TestNewReturnsNilWhenNotConfigured(t *testing.T) {
 	if m := New(config.SMTP{}); m != nil {
