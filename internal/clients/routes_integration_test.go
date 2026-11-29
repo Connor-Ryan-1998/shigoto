@@ -79,8 +79,9 @@ func TestDocumentRoutesUploadAndSendEmailsClient(t *testing.T) {
 		t.Fatalf("send = %d %s", sent.Code, sent.Body)
 	}
 	msgs := sink.messages()
-	if len(msgs) != 1 || msgs[0].To != "client1@example.com" || msgs[0].Subject != "Document to sign: MSA" ||
-		!strings.Contains(msgs[0].Text, fmt.Sprintf("https://shigoto.example/portal/acme/documents/%d", doc.ID)) {
+	docLink := fmt.Sprintf("https://shigoto.example/portal/acme/documents/%d", doc.ID)
+	if len(msgs) != 1 || msgs[0].To != "client1@example.com" || msgs[0].Subject != "acme org: MSA is ready to sign" ||
+		!strings.Contains(msgs[0].Text, docLink) || !strings.Contains(msgs[0].HTML, docLink) {
 		t.Fatalf("emails = %+v", msgs)
 	}
 

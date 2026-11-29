@@ -414,7 +414,8 @@ func notifySigned(ctx context.Context, d module.Deps, p auth.Principal, orgSlug 
 		slog.Error("loading signing contact failed", "document_id", doc.ID, "error", err)
 		return
 	}
-	if err := clients.NotifySigned(ctx, d.Mailer, to, d.Cfg.BaseURL, orgSlug, contact.Name, doc.Title, contact.ID); err != nil {
+	org := core.EmailOrg(ctx, d.Pool, p.OrgID, orgSlug)
+	if err := clients.NotifySigned(ctx, d.Mailer, to, d.Cfg.BaseURL, orgSlug, org, contact.Name, doc.Title, contact.ID); err != nil {
 		slog.Error("sending signed-document email failed", "document_id", doc.ID, "error", err)
 	}
 }

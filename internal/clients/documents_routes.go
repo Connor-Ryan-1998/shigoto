@@ -184,7 +184,8 @@ func sendDocumentHandler(w http.ResponseWriter, r *http.Request, d module.Deps) 
 		if to, found, err := PortalLoginEmail(r.Context(), d.Pool, p.OrgID, doc.ContactID); err != nil {
 			slog.Error("finding client portal email failed", "document_id", doc.ID, "error", err)
 		} else if found {
-			if err := NotifySent(r.Context(), d.Mailer, d.Cfg.BaseURL, r.PathValue("org"), to, doc.Title, doc.ID); err != nil {
+			org := core.EmailOrg(r.Context(), d.Pool, p.OrgID, r.PathValue("org"))
+			if err := NotifySent(r.Context(), d.Mailer, d.Cfg.BaseURL, r.PathValue("org"), org, to, doc.Title, doc.ID); err != nil {
 				slog.Error("sending document email failed", "document_id", doc.ID, "error", err)
 			}
 		}

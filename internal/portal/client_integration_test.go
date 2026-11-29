@@ -50,6 +50,9 @@ func TestPortalSignEmailsStaff(t *testing.T) {
 	if len(sent) != 1 || sent[0].To != "owner@acme.example" || sent[0].Subject != "Client One signed MSA" {
 		t.Fatalf("emails = %+v", sent)
 	}
+	if !strings.Contains(sent[0].HTML, "View client") || !strings.Contains(sent[0].HTML, "Sent by Shigoto on behalf of acme org.") {
+		t.Fatalf("signed email HTML lacks button or org footer:\n%s", sent[0].HTML)
+	}
 	var ua string
 	if err := e.Pool.QueryRow(e.Ctx, `SELECT user_agent FROM document_signatures WHERE document_id = $1`, doc.ID).Scan(&ua); err != nil || ua != "SignTest/1.0" {
 		t.Fatalf("user agent = %q, %v", ua, err)
