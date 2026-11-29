@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Heading}}</title>
+</head>
+<body style="margin:0; padding:0; background-color:#f4f4f5;">
+{{with .Preheader}}<div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{.}}</div>{{end}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f4f5;">
+<tr>
+<td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#18181b;">
+<tr>
+<td style="padding:0 4px 16px 4px; font-size:16px; font-weight:600; color:#3f3f46;">{{if .Org.Name}}{{.Org.Name}}{{else}}Shigoto{{end}}</td>
+</tr>
+<tr>
+<td style="background-color:#ffffff; border:1px solid #e4e4e7; border-radius:8px; padding:32px;">
+{{with .Heading}}<h1 style="margin:0 0 20px 0; font-size:22px; line-height:1.3; font-weight:600;">{{.}}</h1>{{end}}
+{{with .Greeting}}<p style="margin:0 0 16px 0; font-size:16px; line-height:1.5;">{{.}}</p>{{end}}
+{{range .Paragraphs}}<p style="margin:0 0 16px 0; font-size:16px; line-height:1.5;">{{.}}</p>
+{{end}}
+{{with .Button}}<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
+<tr>
+<td style="border-radius:6px; background-color:#1d4ed8;"><a href="{{.URL}}" style="display:inline-block; padding:12px 24px; font-size:16px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:6px;">{{.Label}}</a></td>
+</tr>
+</table>
+<p style="margin:0 0 16px 0; font-size:13px; line-height:1.5; color:#52525b;">If the button doesn't work, copy this link into your browser:<br><span style="word-break:break-all; color:#1d4ed8;">{{.URL}}</span></p>
+{{end}}
+{{range .After}}<p style="margin:0 0 8px 0; font-size:13px; line-height:1.5; color:#71717a;">{{.}}</p>
+{{end}}
+</td>
+</tr>
+<tr>
+<td style="padding:20px 4px 0 4px; font-size:12px; line-height:1.6; color:#71717a;">
+{{with .Org.Name}}<p style="margin:0; font-weight:600;">{{.}}</p>{{end}}
+{{with .Org.Address}}<p style="margin:0;">{{.}}</p>{{end}}
+{{with .Org.Phone}}<p style="margin:0;">{{.}}</p>{{end}}
+{{with .Org.Email}}<p style="margin:0;">{{.}}</p>{{end}}
+<p style="margin:8px 0 0 0;">{{if .Org.Name}}Sent by Shigoto on behalf of {{.Org.Name}}.{{else}}Sent by Shigoto.{{end}}</p>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

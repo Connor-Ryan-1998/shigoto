@@ -1,0 +1,16 @@
+{{with .Heading}}{{.}}
+
+{{end}}{{with .Greeting}}{{.}}
+
+{{end}}{{range .Paragraphs}}{{.}}
+
+{{end}}{{with .Button}}{{.Label}}: {{.URL}}
+
+{{end}}{{range .After}}{{.}}
+
+{{end}}--
+{{with .Org.Name}}{{.}}
+{{end}}{{with .Org.Address}}{{.}}
+{{end}}{{with .Org.Phone}}{{.}}
+{{end}}{{with .Org.Email}}{{.}}
+{{end}}{{if .Org.Name}}Sent by Shigoto on behalf of {{.Org.Name}}.{{else}}Sent by Shigoto.{{end}}

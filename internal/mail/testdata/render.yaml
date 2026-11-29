@@ -1,0 +1,88 @@
+# Render(Content) cases. Each case lists substrings the HTML and text parts
+# must contain or must not contain.
+- name: full content
+  content:
+    heading: Sign in
+    paragraphs: [First paragraph., Second paragraph.]
+    button: {label: Open, url: "https://x.example/a?b=1&c=2"}
+    after: [Expires soon]
+    org: {name: Acme Pty Ltd, address: 1 Main St, phone: 07 3000 0000, email: hi@acme.example}
+  html_contains:
+    - Sign in
+    - First paragraph.
+    - Second paragraph.
+    - 'href="https://x.example/a?b=1&amp;c=2"'
+    - "If the button doesn't work"
+    - Acme Pty Ltd
+    - 1 Main St
+    - 07 3000 0000
+    - hi@acme.example
+    - Expires soon
+    - Sent by Shigoto on behalf of Acme Pty Ltd.
+  text_contains:
+    - Sign in
+    - First paragraph.
+    - "Open: https://x.example/a?b=1&c=2"
+    - Expires soon
+    - Acme Pty Ltd
+    - 1 Main St
+    - 07 3000 0000
+    - hi@acme.example
+    - Sent by Shigoto on behalf of Acme Pty Ltd.
+
+- name: neutral footer
+  content:
+    heading: Sign in
+    paragraphs: [Hello.]
+  html_contains: [Sent by Shigoto.]
+  html_absent: [on behalf of]
+  text_contains: [Sent by Shigoto.]
+  text_absent: [on behalf of]
+
+- name: name-only org footer
+  content:
+    heading: Hi
+    paragraphs: [Hello.]
+    org: {name: Solo}
+  html_contains: [Solo, Sent by Shigoto on behalf of Solo.]
+  html_absent: [Phone, "Email:", "<p style=\"margin:0;\"></p>"]
+  text_contains: [Solo]
+  text_absent: ["\n\n\n"]
+
+- name: hostile values escaped
+  content:
+    heading: "<script>alert(1)</script>"
+    paragraphs: ['Tom & "Jerry"']
+  html_contains: ["&lt;script&gt;", "Tom &amp; &#34;Jerry&#34;"]
+  html_absent: ["<script>"]
+  text_contains: ["<script>alert(1)</script>", 'Tom & "Jerry"']
+
+- name: unsafe url neutralised
+  content:
+    heading: Hi
+    button: {label: Go, url: "javascript:alert(1)"}
+  # The fallback line may still print the URL as inert, escaped text; what
+  # matters is that no link points at it.
+  html_contains: ['href="#ZgotmplZ"']
+  html_absent: ['href="javascript:']
+
+- name: non-ascii survives
+  content:
+    heading: Hi
+    paragraphs: ["Café ☕"]
+  html_contains: ["Café ☕"]
+  text_contains: ["Café ☕"]
+
+- name: no button
+  content:
+    heading: Hi
+    paragraphs: [Hello.]
+  html_absent: ["<a ", "If the button"]
+  text_absent: [": http"]
+
+- name: preheader hidden
+  content:
+    preheader: Your link inside
+    heading: Hi
+  html_contains: ['display:none;', Your link inside]
+  text_absent: [Your link inside]
