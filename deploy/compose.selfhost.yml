@@ -9,6 +9,10 @@
 # of it; PostgreSQL is not published at all. Upgrade by changing both image
 # tags to the same new release after taking a backup.
 
+# Fixed project name, so volumes and the network don't depend on the folder
+# this file sits in and can't collide with a development checkout's stack.
+name: shigoto-selfhost
+
 services:
   db:
     image: ghcr.io/connor-ryan-1998/shigoto-postgres:v0.1.0
@@ -42,6 +46,15 @@ services:
     # No container healthcheck: the image is built FROM scratch and has no
     # shell or curl. Probe http://127.0.0.1:8080/healthz from the proxy or
     # your monitoring instead.
+
+# Fixed subnet, so the gateway address a host reverse proxy arrives from
+# (172.30.250.1) survives `down`/`up`; SHIGOTO_TRUSTED_PROXY depends on it.
+# Change both if this range clashes with another network on the host.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
 
 volumes:
   pgdata:

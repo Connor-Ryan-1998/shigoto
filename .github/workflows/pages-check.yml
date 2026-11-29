@@ -28,21 +28,19 @@ jobs:
           source: ./docs
           destination: ./_pages/shigoto
           verbose: false
-      - name: Contributor docs are not published
+      - name: Only the landing page and guide are published
+        # Pages renders every Markdown file under docs/, front matter or not,
+        # so allow-list the HTML instead of deny-listing known docs.
         run: |
           site=_pages/shigoto
-          for page in design development testing ui-standards; do
-            if [ -e "$site/$page.html" ]; then
-              echo "::error::docs/$page.md was published; add it to exclude in docs/_config.yml"
-              exit 1
-            fi
-          done
-          if [ -e "$site/superpowers" ]; then
-            echo "::error::docs/superpowers was published"
-            exit 1
-          fi
           test -f "$site/index.html"
           test -f "$site/guide/index.html"
+          extra=$(find "$site" -name '*.html' ! -path "$site/index.html" ! -path "$site/guide/*")
+          if [ -n "$extra" ]; then
+            echo "::error::Unexpected pages; add their sources to exclude in docs/_config.yml:"
+            echo "$extra"
+            exit 1
+          fi
       - name: Internal links resolve under /shigoto/
         uses: lycheeverse/lychee-action@v2.9.0
         with:

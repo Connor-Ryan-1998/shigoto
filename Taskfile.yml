@@ -123,6 +123,11 @@ tasks:
     desc: Build the Pages site and check its internal links offline (requires Docker).
     cmds:
       - task: docs:build
+      # Same allow-list as pages-check.yml: only the landing page and guide.
+      - |
+        site=docs/_site/shigoto
+        extra=$(find "$site" -name '*.html' ! -path "$site/index.html" ! -path "$site/guide/*")
+        if [ -n "$extra" ]; then echo "Unexpected pages: $extra" >&2; exit 1; fi
       - >-
         docker run --rm -v "$PWD/docs/_site:/site:ro" lycheeverse/lychee:0.24.2
         --offline --no-progress --include-fragments --root-dir /site

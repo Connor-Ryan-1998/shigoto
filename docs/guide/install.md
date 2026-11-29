@@ -44,7 +44,9 @@ The compose file runs two containers:
 - `app`: Shigoto, listening on `127.0.0.1:8080` only.
 
 Both are pinned to the same release tag. Uploaded files and the database
-live in the Docker volumes `files` and `pgdata`.
+live in the Docker volumes `shigoto-selfhost_files` and
+`shigoto-selfhost_pgdata`. The fixed project name `shigoto-selfhost` keeps
+them separate from a development checkout's stack.
 
 ## 2. Configure
 
@@ -105,23 +107,13 @@ With nginx or Traefik, proxy all paths to `http://127.0.0.1:8080` and pass
 front of `/webhooks/` or the tenant and client portals: Stripe and your
 customers need to reach them directly.
 
-Then tell Shigoto to trust the proxy, so login rate limiting and signing
-records see real visitor IPs. Traffic sent to `127.0.0.1:8080` reaches the
-container from the Docker network's gateway, not from `127.0.0.1`:
-
-{% raw %}
-```bash
-docker network inspect "$(basename "$PWD")_default" \
-  --format '{{(index .IPAM.Config 0).Gateway}}'
-```
-{% endraw %}
-
-Put that address in `.env` as a `/32`, for example
-`SHIGOTO_TRUSTED_PROXY=172.18.0.1/32`, then apply it:
-
-```bash
-docker compose -f compose.selfhost.yml up -d app
-```
+The example `.env` already trusts the proxy:
+`SHIGOTO_TRUSTED_PROXY=172.30.250.1/32`. That lets login rate limiting and
+signing records see real visitor IPs. Traffic sent to `127.0.0.1:8080` reaches
+the container from the compose network's gateway, which the compose file fixes
+at `172.30.250.1`. If that range clashes with another network on your server,
+change the subnet in `compose.selfhost.yml` and this value together. If your
+proxy runs on another machine, set it to that machine's address instead.
 
 Open your `SHIGOTO_BASE_URL` and sign in.
 

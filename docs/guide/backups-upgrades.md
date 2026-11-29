@@ -10,14 +10,13 @@ nav_order: 4
 Shigoto keeps data in two places. Back up **both** together; one without the
 other won't restore cleanly.
 
-- **The database**: everything except uploaded files. It's in the `pgdata` volume.
+- **The database**: everything except uploaded files. It's in the
+  `shigoto-selfhost_pgdata` volume.
 - **Uploaded files**: receipts, repair photos and videos, documents and
-  signing certificates. They're in the `files` volume, or in your bucket if you
-  use [S3 storage](configuration.md#storage).
+  signing certificates. They're in the `shigoto-selfhost_files` volume, or in
+  your bucket if you use [S3 storage](configuration.md#storage).
 
 The commands below run from the folder holding `compose.selfhost.yml`.
-Docker names the volumes after that folder, so in `~/shigoto` the files
-volume is `shigoto_files`.
 
 ## Back up
 
@@ -25,7 +24,7 @@ volume is `shigoto_files`.
 mkdir -p backups
 docker compose -f compose.selfhost.yml exec -T db \
   pg_dump -U shigoto -Fc shigoto > "backups/shigoto-$(date +%F).dump"
-docker run --rm -v "$(basename "$PWD")_files:/data:ro" -v "$PWD/backups:/backup" \
+docker run --rm -v shigoto-selfhost_files:/data:ro -v "$PWD/backups:/backup" \
   alpine:3.22 tar -czf "/backup/files-$(date +%F).tar.gz" -C /data .
 ```
 
@@ -37,20 +36,26 @@ of the `tar` step.
 
 ## Restore
 
-Stop the app, restore both parts from the same day, then start it again:
+Stop the app, then recreate the database and the files volume from backups
+taken on the same day:
 
 ```bash
 docker compose -f compose.selfhost.yml stop app
 docker compose -f compose.selfhost.yml up -d --wait db
+docker compose -f compose.selfhost.yml exec -T db dropdb -U shigoto --force shigoto
+docker compose -f compose.selfhost.yml exec -T db createdb -U shigoto shigoto
 docker compose -f compose.selfhost.yml exec -T db \
-  pg_restore -U shigoto -d shigoto --clean --if-exists --no-owner < backups/shigoto-2026-11-29.dump
-docker run --rm -v "$(basename "$PWD")_files:/data" -v "$PWD/backups:/backup:ro" \
-  alpine:3.22 tar -xzf /backup/files-2026-11-29.tar.gz -C /data
+  pg_restore -U shigoto -d shigoto --no-owner < backups/shigoto-2026-11-29.dump
+docker run --rm -v shigoto-selfhost_files:/data -v "$PWD/backups:/backup:ro" \
+  alpine:3.22 sh -c 'find /data -mindepth 1 -delete && tar -xzf /backup/files-2026-11-29.tar.gz -C /data'
 docker compose -f compose.selfhost.yml up -d app
 ```
 
-Replace the dates with the backup you're restoring. Practise this once on a
-spare machine before you need it.
+Replace the dates with the backup you're restoring. The database is dropped
+and recreated rather than overwritten, so nothing added after the backup
+survives, such as tables from a newer release. The same goes for files
+uploaded after the backup. Practise this once on a spare machine before you
+need it.
 
 ## Upgrade
 

@@ -24,7 +24,7 @@ won't start.
 | `SHIGOTO_MODULES` | no | all: `property,timesheets,reconciliation,quotes` | Comma-separated modules to turn on. `quotes` needs `timesheets`. |
 | `SHIGOTO_TIMEZONE` | no | `Australia/Brisbane` | IANA timezone that invoice issue and due dates are calculated in. |
 | `SHIGOTO_SCHEDULER` | no | `on` | `on` or `off`. The hourly background job that creates rent invoices and prunes expired sessions. Keep it `on` unless you run more than one app container. |
-| `SHIGOTO_TRUSTED_PROXY` | no | | CIDR of your reverse proxy, e.g. `172.18.0.1/32`. When a request comes from inside it, the client IP is taken from `X-Forwarded-For`. That IP is used for login rate limiting and signing records. See [Install](install.md#5-put-https-in-front). |
+| `SHIGOTO_TRUSTED_PROXY` | no | | CIDR of your reverse proxy, e.g. `172.30.250.1/32` (the gateway of the self-host compose network). When a request comes from inside it, the client IP is taken from `X-Forwarded-For`. That IP is used for login rate limiting and signing records. See [Install](install.md#5-put-https-in-front). |
 
 ## File storage {#storage}
 
