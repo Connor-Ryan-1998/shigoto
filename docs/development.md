@@ -280,34 +280,11 @@ upgrade/backup instructions and the exact container tag in release notes.
 
 ### OIDC staff sign-in
 
-Setting `SHIGOTO_OIDC_ISSUER`, `SHIGOTO_OIDC_CLIENT_ID` and
-`SHIGOTO_OIDC_CLIENT_SECRET` (plus, optionally, `SHIGOTO_OIDC_SCOPES`)
-enables "Sign in with SSO" on the
-login page, for staff (owner/staff/bookkeeper) accounts only - portal
-(tenant/client) users always sign in via magic link, never SSO. The redirect
-URI to register with the identity provider is always
-`<SHIGOTO_BASE_URL>/api/v1/auth/oidc/callback`.
-
-OIDC never auto-provisions an account. Signing in links an existing shigoto
-user by email: a user must already exist (created by accepting a staff
-invite) for OIDC sign-in to work, and the ID token's `email_verified` claim
-must be `true`. An unrecognised email is rejected with "No shigoto account
-for this email — ask an owner to invite you." Linking clears the account's
-local password, if it had one: SSO has just proven ownership of that email
-from the IdP's side, so the account should only be reachable through SSO
-from then on.
-
-Any one of `SHIGOTO_OIDC_ISSUER`, `SHIGOTO_OIDC_CLIENT_ID` or
-`SHIGOTO_OIDC_CLIENT_SECRET` set without all three (`SHIGOTO_OIDC_SCOPES` is
-optional, defaulting as above) fails config loading at startup rather than
-starting with SSO half-configured.
-
-With [Authentik](https://goauthentik.io/), create an OAuth2/OpenID Provider
-with client type "Confidential" and the redirect URI above, an Application
-pointing at it, and use the provider's issuer URL, client ID and client
-secret for the three required variables. No secret belongs in this
-repository or its docs - keep it in the same vault-backed secret store as
-every other credential.
+Operator setup (redirect URI, account linking, Authentik) is in the
+[integrations guide](https://connor-ryan-1998.github.io/shigoto/guide/integrations.html#single-sign-on-oidc)
+(source: `docs/guide/integrations.md`). Partial OIDC configuration fails
+`config.Load` at startup. Keep client secrets in the vault-backed secret store,
+never in this repository.
 
 ### Email in development
 

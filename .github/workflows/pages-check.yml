@@ -48,7 +48,7 @@ jobs:
         with:
           fail: true
           args: >-
-            --offline --no-progress
+            --offline --no-progress --include-fragments
             --root-dir ${{ github.workspace }}/_pages
             --remap "https://connor-ryan-1998.github.io file://${{ github.workspace }}/_pages"
             '_pages/**/*.html'

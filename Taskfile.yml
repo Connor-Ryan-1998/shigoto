@@ -124,8 +124,8 @@ tasks:
     cmds:
       - task: docs:build
       - >-
-        docker run --rm -v "$PWD/docs/_site:/site:ro" lycheeverse/lychee:0.21
-        --offline --no-progress --root-dir /site
+        docker run --rm -v "$PWD/docs/_site:/site:ro" lycheeverse/lychee:0.24.2
+        --offline --no-progress --include-fragments --root-dir /site
         --remap "https://connor-ryan-1998.github.io file:///site"
         '/site/**/*.html'
 
