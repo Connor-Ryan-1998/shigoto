@@ -1,0 +1,54 @@
+name: Pages site check
+
+# GitHub Pages publishes docs/ from main itself; this only proves the site
+# builds, keeps contributor docs off it and has no broken internal links.
+on:
+  pull_request:
+    paths: ['docs/**', '.github/workflows/pages-check.yml']
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/pages-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the GitHub Pages Jekyll image
+        uses: actions/jekyll-build-pages@v1.0.13
+        with:
+          source: ./docs
+          destination: ./_pages/shigoto
+          verbose: false
+      - name: Contributor docs are not published
+        run: |
+          site=_pages/shigoto
+          for page in design development testing ui-standards; do
+            if [ -e "$site/$page.html" ]; then
+              echo "::error::docs/$page.md was published; add it to exclude in docs/_config.yml"
+              exit 1
+            fi
+          done
+          if [ -e "$site/superpowers" ]; then
+            echo "::error::docs/superpowers was published"
+            exit 1
+          fi
+          test -f "$site/index.html"
+          test -f "$site/guide/index.html"
+      - name: Internal links resolve under /shigoto/
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          fail: true
+          args: >-
+            --offline --no-progress
+            --root-dir ${{ github.workspace }}/_pages
+            --remap "https://connor-ryan-1998.github.io file://${{ github.workspace }}/_pages"
+            '_pages/**/*.html'

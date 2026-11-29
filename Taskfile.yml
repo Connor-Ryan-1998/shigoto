@@ -102,6 +102,33 @@ tasks:
     cmds:
       - npm run dev
 
+  docs:build:
+    desc: Build the GitHub Pages site into docs/_site/shigoto with GitHub's own Jekyll image (requires Docker).
+    cmds:
+      # Same image actions/jekyll-build-pages@v1.0.13 runs, so local output
+      # matches what Pages publishes. Bump together with pages-check.yml.
+      - rm -rf docs/_site
+      - >-
+        docker run --rm --user "$(id -u):$(id -g)"
+        -v "$PWD:/github/workspace"
+        -e GITHUB_WORKSPACE=/github/workspace
+        -e INPUT_SOURCE=docs -e INPUT_DESTINATION=docs/_site/shigoto
+        -e INPUT_VERBOSE=false
+        -e GITHUB_REPOSITORY=Connor-Ryan-1998/shigoto
+        ghcr.io/actions/jekyll-build-pages:v1.0.13
+      # Preview at http://localhost:4000/shigoto/ with:
+      #   python3 -m http.server -d docs/_site 4000
+
+  docs:check:
+    desc: Build the Pages site and check its internal links offline (requires Docker).
+    cmds:
+      - task: docs:build
+      - >-
+        docker run --rm -v "$PWD/docs/_site:/site:ro" lycheeverse/lychee:0.21
+        --offline --no-progress --root-dir /site
+        --remap "https://connor-ryan-1998.github.io file:///site"
+        '/site/**/*.html'
+
   lint:
     desc: Check formatting and vet the code.
     cmds:

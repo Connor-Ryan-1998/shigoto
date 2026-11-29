@@ -1,0 +1,28 @@
+# GitHub Pages site: https://connor-ryan-1998.github.io/shigoto/
+# index.html is hand-written (no front matter, copied as-is); guide/ is
+# rendered by Jekyll. Contributor docs stay on GitHub, not on the site.
+title: Shigoto
+description: Property management, timesheets, quotes and invoicing for small Australian businesses. One Go binary, an embedded Svelte UI and PostgreSQL.
+url: https://connor-ryan-1998.github.io
+baseurl: /shigoto
+repository: Connor-Ryan-1998/shigoto
+lang: en-AU
+
+plugins:
+  - jekyll-relative-links
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+defaults:
+  - scope:
+      path: guide
+    values:
+      layout: default
+
+exclude:
+  - design.md
+  - development.md
+  - testing.md
+  - ui-standards.md
+  - superpowers/
+  - _site/

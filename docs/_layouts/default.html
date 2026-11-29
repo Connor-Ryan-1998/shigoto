@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+  {% seo %}
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="{{ '/' | relative_url }}">Shigoto</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="{{ '/' | relative_url }}">Home</a>
+        <a href="{{ '/guide/' | relative_url }}">Guide</a>
+        <a href="https://github.com/{{ site.repository }}">GitHub</a>
+        <a href="https://github.com/{{ site.repository }}/releases">Releases</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="container guide">
+    <nav class="guide-nav" aria-label="Guide">
+      <a href="{{ '/guide/' | relative_url }}"{% if page.url == '/guide/' %} aria-current="page"{% endif %}>Overview</a>
+      {% assign guide_pages = site.pages | where: "dir", "/guide/" | where_exp: "p", "p.nav_order" | sort: "nav_order" %}
+      {% for p in guide_pages %}
+      <a href="{{ p.url | relative_url }}"{% if page.url == p.url %} aria-current="page"{% endif %}>{{ p.title }}</a>
+      {% endfor %}
+    </nav>
+    <main class="guide-content">
+      {{ content }}
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      Shigoto is licensed under <a href="https://github.com/{{ site.repository }}/blob/main/LICENSE">Apache-2.0</a>.
+      <a href="https://github.com/{{ site.repository }}">Source on GitHub</a>.
+    </div>
+  </footer>
+</body>
+</html>

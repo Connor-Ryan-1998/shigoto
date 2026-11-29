@@ -21,3 +21,8 @@
 /web/build/
 /web/test-results/
 /web/playwright-report/
+
+# GitHub Pages local build (task docs:build)
+/docs/_site/
+/docs/.jekyll-cache/
+/deploy/.env
