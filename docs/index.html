@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shigoto: property, timesheets, quotes and invoicing for small Australian businesses</title>
+  <meta name="description" content="Property management, timesheets, quotes and invoicing for small Australian businesses, with tenant and client portals. One Go binary plus PostgreSQL, run on your own server.">
+  <link rel="canonical" href="https://connor-ryan-1998.github.io/shigoto/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Shigoto">
+  <meta property="og:description" content="Property management, timesheets, quotes and invoicing for small Australian businesses. Run it on your own server.">
+  <meta property="og:url" content="https://connor-ryan-1998.github.io/shigoto/">
+  <meta property="og:image" content="https://connor-ryan-1998.github.io/shigoto/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="./">Shigoto</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./">Home</a>
+        <a href="guide/">Guide</a>
+        <a href="https://github.com/Connor-Ryan-1998/shigoto">GitHub</a>
+        <a href="https://github.com/Connor-Ryan-1998/shigoto/releases">Releases</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Shigoto</h1>
+      <p>Property management, timesheets, quotes and invoicing for small Australian
+        businesses. One Go binary, an embedded web app and PostgreSQL, on your own server.</p>
+      <div class="buttons">
+        <a class="button primary" href="guide/install.html">Install</a>
+        <a class="button" href="guide/">Self-hosting guide</a>
+        <a class="button" href="https://github.com/Connor-Ryan-1998/shigoto">View on GitHub</a>
+      </div>
+    </section>
+
+    <a href="screenshots/dashboard.png">
+      <img class="hero-shot" src="screenshots/dashboard.png" width="1440" height="1000"
+        alt="Shigoto dashboard with receivables, cash flow and outstanding work">
+    </a>
+
+    <section aria-labelledby="features">
+      <h2 id="features">What it does</h2>
+      <div class="features">
+        <div>
+          <h3>Property management</h3>
+          <p>Properties, leases, recurring rent, arrears and rental tax reports.</p>
+        </div>
+        <div>
+          <h3>Tenant portal</h3>
+          <p>Rent statements, receipts and repair requests with photos, video and visit consent.</p>
+        </div>
+        <div>
+          <h3>Timesheets and quotes</h3>
+          <p>Projects, tasks, billable hours, labour and material quotes, and project costs.</p>
+        </div>
+        <div>
+          <h3>Invoicing</h3>
+          <p>GST-aware invoices and PDFs, manual payments and optional Stripe collection.</p>
+        </div>
+        <div>
+          <h3>Client portal</h3>
+          <p>Project summaries, shared documents and typed-name signing with an audit certificate.</p>
+        </div>
+        <div>
+          <h3>Reconciliation and reporting</h3>
+          <p>Bank CSV imports, expense receipts, cash-basis P&amp;L and BAS summaries.</p>
+        </div>
+        <div>
+          <h3>Yours to run</h3>
+          <p>Multiple organisations, role-based access, optional staff SSO and passwordless portals.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="screenshots">
+      <h2 id="screenshots">Screenshots</h2>
+      <p>Fictional sandbox data. Select an image to enlarge it.</p>
+      <div class="shots">
+        <figure>
+          <a href="screenshots/lease.png"><img src="screenshots/lease.png" width="1440" height="1000" loading="lazy" alt="Lease rent ledger"></a>
+          <figcaption>Property and rent</figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/maintenance.png"><img src="screenshots/maintenance.png" width="1440" height="1000" loading="lazy" alt="Repair ticket and visit details"></a>
+          <figcaption>Maintenance</figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/quote.png"><img src="screenshots/quote.png" width="1440" height="1000" loading="lazy" alt="Quote with labour and material lines"></a>
+          <figcaption>Quotes</figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/client-portal.png"><img src="screenshots/client-portal.png" width="1440" height="1000" loading="lazy" alt="Client hub with projects and documents"></a>
+          <figcaption>Client portal</figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/tenant-portal.png"><img src="screenshots/tenant-portal.png" width="1440" height="1000" loading="lazy" alt="Tenant rent portal with balance and statements"></a>
+          <figcaption>Tenant portal</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section aria-labelledby="who">
+      <h2 id="who">Who it's for</h2>
+      <p>Sole traders, small consultancies and self-managing landlords who want their
+        property and project work in one place, without a stack of SaaS subscriptions.
+        Australian GST and rental workflows come first.</p>
+      <div class="callout-warn">
+        <strong>Early-stage software, not a full accounting package or tax/legal advice.</strong>
+        No payroll, live bank feeds or ATO lodgement. Read the
+        <a href="https://github.com/Connor-Ryan-1998/shigoto/blob/main/docs/development.md#pre-deployment-risks">known limitations</a>
+        before using real data.
+      </div>
+    </section>
+
+    <section aria-labelledby="try">
+      <h2 id="try">Try it locally</h2>
+      <p>Needs Git and Docker Compose 2.24.4 or newer. This runs a throwaway copy with
+        development settings. For a real server, follow the <a href="guide/install.html">install guide</a>.</p>
+      <pre><code>git clone https://github.com/Connor-Ryan-1998/shigoto.git
+cd shigoto
+docker compose -f docker-compose.yml -f deploy/compose.images.yml up -d --build --wait db mailpit app
+
+read -rs -p "Owner password: " OWNER_PASSWORD; printf '\n'
+printf '%s\n' "$OWNER_PASSWORD" | docker compose exec -T app /shigoto admin create-owner \
+  --org-slug me --org-name "My business" --email me@example.com
+unset OWNER_PASSWORD</code></pre>
+      <p>Then open <code>http://localhost:8080</code> and sign in.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      Shigoto is licensed under <a href="https://github.com/Connor-Ryan-1998/shigoto/blob/main/LICENSE">Apache-2.0</a>.
+      <a href="https://github.com/Connor-Ryan-1998/shigoto">Source on GitHub</a>.
+    </div>
+  </footer>
+</body>
+</html>

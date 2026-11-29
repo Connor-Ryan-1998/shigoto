@@ -62,6 +62,14 @@ th, td { border: 1px solid var(--border); padding: 0.4rem 0.6rem; text-align: le
 
 th { background: var(--surface); }
 
+td code { overflow-wrap: anywhere; }
+
+td:first-child code { overflow-wrap: normal; white-space: nowrap; }
+
+.callout-warn > :first-child { margin-top: 0; }
+
+.callout-warn > :last-child { margin-bottom: 0; }
+
 .container { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
 
 /* Header */
