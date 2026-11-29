@@ -3,8 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -341,28 +339,36 @@ func sendInviteEmail(ctx context.Context, d Deps, orgSlug, email, link string) b
 	if d.Mailer == nil {
 		return false
 	}
-	orgName := orgSlug
-	if org, err := core.OrgBySlug(ctx, d.Pool, orgSlug); err == nil {
-		orgName = org.Name
+	org := mail.Org{Name: orgSlug}
+	if o, err := core.OrgBySlug(ctx, d.Pool, orgSlug); err == nil {
+		org = core.EmailOrg(ctx, d.Pool, o.ID, orgSlug)
 	}
-	// orgName and link are escaped before going into the HTML body: orgName
-	// is an operator-chosen org name (not attacker-controlled in practice,
-	// but never trusted blindly into markup), and link embeds a
-	// base64url-encoded token that can't contain HTML-special characters
-	// but is escaped anyway on the same principle.
-	safeOrgName := html.EscapeString(orgName)
-	safeLink := html.EscapeString(link)
-	msg := mail.Message{
-		To:      email,
-		Subject: fmt.Sprintf("You've been invited to %s on shigoto", orgName),
-		Text:    fmt.Sprintf("You've been invited to join %s on shigoto. Open this link to accept: %s", orgName, link),
-		HTML:    fmt.Sprintf(`<p>You've been invited to join <strong>%s</strong> on shigoto.</p><p><a href="%s">Accept your invite</a></p>`, safeOrgName, safeLink),
+	msg, err := staffInviteContent(org, link).Message(email, "You've been invited to "+org.Name)
+	if err != nil {
+		slog.Error("rendering invite email failed", "error", err)
+		return false
 	}
 	if err := d.Mailer.Send(ctx, msg); err != nil {
 		slog.Error("sending invite email failed", "error", err)
 		return false
 	}
 	return true
+}
+
+// staffInviteContent is the email inviting someone to join org's team.
+func staffInviteContent(org mail.Org, link string) mail.Content {
+	return mail.Content{
+		Preheader: org.Name + " has invited you to join them on Shigoto.",
+		Heading:   "Join " + org.Name + " on Shigoto",
+		Greeting:  "Hello,",
+		Paragraphs: []string{
+			org.Name + " has invited you to join their team on Shigoto.",
+			"Accept the invite to set up your sign-in and start working in " + org.Name + "'s workspace.",
+		},
+		Button: &mail.Button{Label: "Accept invite", URL: link},
+		After:  []string{"If you weren't expecting this, you can ignore this email."},
+		Org:    org,
+	}
 }
 
 func listInvites(w http.ResponseWriter, r *http.Request, d Deps) {

@@ -3,8 +3,6 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
-	"html"
 	"log/slog"
 	"net/http"
 	"os"
@@ -230,22 +228,59 @@ func routeWebUI(mux *http.ServeMux) http.Handler {
 // sit on the request path.
 const magicMailTimeout = 15 * time.Second
 
-// sendMagicLinkEmail sends link to email, if d.Mailer is configured, and
+// signInContent is the email for a self-requested sign-in link. It names
+// no org: the request carries none, and naming one would reveal which
+// business the address belongs to.
+func signInContent(link string) mail.Content {
+	return mail.Content{
+		Preheader: "Your secure sign-in link. It expires in 15 minutes.",
+		Heading:   "Sign in to your client portal",
+		Greeting:  "Hello,",
+		Paragraphs: []string{
+			"We received a request to sign in to your client portal with this email address.",
+			"Use the button below to sign in. You don't need a password.",
+		},
+		Button: &mail.Button{Label: "Sign in", URL: link},
+		After: []string{
+			"This link expires in 15 minutes and can only be used once.",
+			"If you didn't ask for this, you can ignore this email. No one can sign in without the link.",
+		},
+	}
+}
+
+// portalInviteContent is the email a staff member's portal invite sends.
+func portalInviteContent(org mail.Org, link string) mail.Content {
+	return mail.Content{
+		Preheader: org.Name + " has set up a client portal for you.",
+		Heading:   "Your client portal is ready",
+		Greeting:  "Hello,",
+		Paragraphs: []string{
+			org.Name + " has set up a client portal for you, where you can see and sign what they share with you.",
+			"Use the button below to sign in. You don't need a password.",
+		},
+		Button: &mail.Button{Label: "Open your portal", URL: link},
+		After: []string{
+			"This link expires in 15 minutes and can only be used once.",
+			"If you weren't expecting this, you can ignore this email.",
+		},
+		Org: org,
+	}
+}
+
+// sendMagicLinkEmail sends c to email, if d.Mailer is configured, and
 // reports whether it actually went out. requestMagicLink never surfaces
 // this result to the caller (the response is always 202 {}, per
 // global-constraints.md's no-enumeration rule); createPortalInvite does
 // surface it, the same way sendInviteEmail's result feeds createInvite's
 // response.
-func sendMagicLinkEmail(ctx context.Context, d Deps, email, link string) bool {
+func sendMagicLinkEmail(ctx context.Context, d Deps, email, subject string, c mail.Content) bool {
 	if d.Mailer == nil {
 		return false
 	}
-	safeLink := html.EscapeString(link)
-	msg := mail.Message{
-		To:      email,
-		Subject: "Sign in to shigoto",
-		Text:    fmt.Sprintf("Use this link to sign in to shigoto. It expires in 15 minutes: %s", link),
-		HTML:    fmt.Sprintf(`<p>Use this link to sign in to shigoto. It expires in 15 minutes.</p><p><a href="%s">Sign in</a></p>`, safeLink),
+	msg, err := c.Message(email, subject)
+	if err != nil {
+		slog.Error("rendering magic link email failed", "error", err)
+		return false
 	}
 	if err := d.Mailer.Send(ctx, msg); err != nil {
 		slog.Error("sending magic link email failed", "error", err)
@@ -308,7 +343,7 @@ func requestMagicLink(w http.ResponseWriter, r *http.Request, d Deps) {
 			}()
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), magicMailTimeout)
 			defer cancel()
-			sendMagicLinkEmail(ctx, d, email, link)
+			sendMagicLinkEmail(ctx, d, email, "Your sign-in link", signInContent(link))
 		}()
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{})
@@ -472,7 +507,8 @@ func createPortalInvite(w http.ResponseWriter, r *http.Request, d Deps) {
 		return
 	}
 	link := strings.TrimRight(d.Cfg.BaseURL, "/") + "/auth/magic?token=" + token
-	emailed := sendMagicLinkEmail(r.Context(), d, contact.Email, link)
+	org := core.EmailOrg(r.Context(), d.Pool, p.OrgID, r.PathValue("org"))
+	emailed := sendMagicLinkEmail(r.Context(), d, contact.Email, "Your "+org.Name+" client portal", portalInviteContent(org, link))
 
 	resp := map[string]any{"emailed": emailed}
 	if !emailed {

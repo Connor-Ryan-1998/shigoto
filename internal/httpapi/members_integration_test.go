@@ -174,6 +174,12 @@ func TestInviteEmailSent(t *testing.T) {
 	if sent.To != "mailed@example.com" {
 		t.Errorf("sent.To = %q, want mailed@example.com", sent.To)
 	}
+	if sent.Subject != "You've been invited to acme org" {
+		t.Errorf("sent.Subject = %q, want %q", sent.Subject, "You've been invited to acme org")
+	}
+	if !strings.Contains(sent.HTML, "Accept invite") {
+		t.Errorf("sent.HTML lacks the Accept invite button:\n%s", sent.HTML)
+	}
 	token := tokenFromLink(t, created.Link)
 	if !strings.Contains(sent.Text, token) && !strings.Contains(sent.HTML, token) {
 		t.Errorf("sent message doesn't contain the invite link/token: text=%q html=%q", sent.Text, sent.HTML)

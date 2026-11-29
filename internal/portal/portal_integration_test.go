@@ -48,6 +48,12 @@ func (s *mailSink) count() int {
 	return len(s.sent)
 }
 
+func (s *mailSink) messages() []mail.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]mail.Message(nil), s.sent...)
+}
+
 func (s *mailSink) reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -299,6 +305,48 @@ func TestMagicRequestNoEnumeration(t *testing.T) {
 	waitForMailCount(t, sink, 1, 2*time.Second)
 	if n := sink.count(); n != 1 {
 		t.Fatalf("mail sent for eligible portal email = %d messages, want 1", n)
+	}
+	msg := sink.messages()[0]
+	if msg.Subject != "Your sign-in link" {
+		t.Errorf("Subject = %q, want %q", msg.Subject, "Your sign-in link")
+	}
+	for part, body := range map[string]string{"text": msg.Text, "html": msg.HTML} {
+		if !strings.Contains(body, "/auth/magic?token=") {
+			t.Errorf("%s part lacks the sign-in link:\n%s", part, body)
+		}
+		// A self-requested link carries no org: naming one would reveal
+		// which business the address belongs to.
+		if strings.Contains(body, "acme org") {
+			t.Errorf("%s part names the org:\n%s", part, body)
+		}
+	}
+}
+
+func TestPortalInviteEmailIsBranded(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	owner := e.User("owner@example.com", testkit.WithPassword("correct-password"))
+	e.Member(owner, org, auth.Owner)
+	tenant := e.Contact(org, testkit.Kind("tenant"), testkit.Name("New Tenant"), testkit.Email("newtenant@example.com"))
+
+	sink := &mailSink{}
+	s := e.Login(owner, e.Handler(testkit.Mailer(sink.mailer())))
+	rr := s.Do(http.MethodPost, "/api/v1/orgs/acme/contacts/"+strconv.FormatInt(tenant.ID, 10)+"/portal-invite", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("portal-invite status = %d, body %s", rr.Code, rr.Body)
+	}
+	msgs := sink.messages()
+	if len(msgs) != 1 {
+		t.Fatalf("sent %d messages, want 1", len(msgs))
+	}
+	if msgs[0].Subject != "Your acme org client portal" {
+		t.Errorf("Subject = %q", msgs[0].Subject)
+	}
+	if !strings.Contains(msgs[0].HTML, "Sent by Shigoto on behalf of acme org.") {
+		t.Errorf("HTML lacks the org footer:\n%s", msgs[0].HTML)
+	}
+	if !strings.Contains(msgs[0].Text, "Open your portal: ") {
+		t.Errorf("Text lacks the button line:\n%s", msgs[0].Text)
 	}
 }
 
