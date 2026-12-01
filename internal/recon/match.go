@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -578,41 +579,36 @@ func alnumUpper(s string) string {
 }
 
 // containsReference reports whether payment reference ref appears in bank
-// description desc, comparing alphanumerics only and ignoring case, with
-// no digit straight after it, so INV-20261201-10 never matches inside
-// INV-20261201-100 (the same rule autoMatchCandidates applies in SQL). A
-// description that glues digits onto the reference therefore misses the
-// match; it can still be matched by hand.
+// description desc: its letters and digits in order, ignoring case and any
+// spaces or punctuation between them, and not straight followed by a digit,
+// so INV-20261201-10 never matches inside INV-20261201-100 while
+// "INV-20261201-10 02/12" still matches. autoMatchCandidates applies the
+// same rule in SQL.
 func containsReference(desc, ref string) bool {
 	r := alnumUpper(ref)
 	if r == "" {
 		return false
 	}
-	d := alnumUpper(desc)
-	for i := 0; ; {
-		j := strings.Index(d[i:], r)
-		if j < 0 {
-			return false
-		}
-		end := i + j + len(r)
-		if end == len(d) || d[end] < '0' || d[end] > '9' {
-			return true
-		}
-		i += j + 1
+	parts := make([]string, len(r))
+	for i := range r {
+		parts[i] = regexp.QuoteMeta(r[i : i+1])
 	}
+	pattern := `(?i)` + strings.Join(parts, `[^A-Za-z0-9]*`) + `(?:[^0-9]|$)`
+	return regexp.MustCompile(pattern).MatchString(desc)
 }
 
 // autoMatchCandidates returns the ids of open invoices whose
-// payment_reference appears in line's description (alphanumerics only,
-// ignoring case, not followed by a digit - see containsReference) and
-// whose outstanding balance equals line's amount.
+// payment_reference appears in line's description (see containsReference)
+// and whose outstanding balance equals line's amount.
 func autoMatchCandidates(ctx context.Context, tx core.Querier, orgID int64, line BankLine) ([]int64, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM invoices i
 		WHERE org_id = $1 AND status = 'open'
 			AND regexp_replace(payment_reference, '[^A-Za-z0-9]', '', 'g') <> ''
-			-- The stripped reference is alphanumeric, so it is safe as a regex.
-			AND upper(regexp_replace($2, '[^A-Za-z0-9]', '', 'g')) ~ (upper(regexp_replace(payment_reference, '[^A-Za-z0-9]', '', 'g')) || '([^0-9]|$)')
+			-- containsReference's rule: the stripped reference (alphanumeric,
+			-- so safe as a regex) with optional separators between its
+			-- characters, not straight followed by a digit.
+			AND $2 ~* (regexp_replace(regexp_replace(payment_reference, '[^A-Za-z0-9]', '', 'g'), '(.)(?=.)', '\1[^A-Za-z0-9]*', 'g') || '([^0-9]|$)')
 			AND (total - coalesce((SELECT sum(amount) FROM payments p WHERE p.org_id = i.org_id AND p.invoice_id = i.id), 0)) = $3`,
 		orgID, line.Description, int64(line.Amount),
 	)

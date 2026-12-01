@@ -345,7 +345,7 @@ func TestAutoMatchDailyReferenceBoundary(t *testing.T) {
 		}
 	}
 
-	testBankLineID(t, pool, org.ID, 40000, testkit.Date("2026-12-02"), "Transfer INV-20261201-10")
+	testBankLineID(t, pool, org.ID, 40000, testkit.Date("2026-12-02"), "Transfer INV-20261201-10 02/12")
 	if matched, err = recon.AutoMatch(ctx, pool, org.ID); err != nil || matched != 1 {
 		t.Fatalf("second AutoMatch = %d, %v; want 1", matched, err)
 	}

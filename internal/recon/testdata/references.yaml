@@ -22,10 +22,26 @@
   desc: Payment INV-7KQ2M4XP
   ref: INV-7KQ2M4XP
   want: true
-- name: glued_digits
+- name: digits_after_a_space
   desc: INV2026120110 1234
   ref: INV-20261201-10
+  want: true
+- name: date_after_reference
+  desc: INV-20261201-01 02/12
+  ref: INV-20261201-01
+  want: true
+- name: legacy_ref_then_digits
+  desc: Payment INV-7KQ2M4XP 0212
+  ref: INV-7KQ2M4XP
+  want: true
+- name: glued_digits
+  desc: INV20261201101234
+  ref: INV-20261201-10
   want: false
+- name: separators_inside_reference
+  desc: inv/2026.12.01/10 thanks
+  ref: INV-20261201-10
+  want: true
 - name: empty_ref
   desc: Transfer
   ref: "-"
