@@ -191,10 +191,12 @@ type receiptPayment struct {
 }
 
 type receiptInvoice struct {
-	ID     int64  `json:"id"`
-	Number *int   `json:"number"`
-	Total  int64  `json:"total"`
-	Period string `json:"period"`
+	ID     int64 `json:"id"`
+	Number *int  `json:"number"`
+	// NumberLabel is the invoice's displayed name (core.InvoiceLabel).
+	NumberLabel string `json:"number_label"`
+	Total       int64  `json:"total"`
+	Period      string `json:"period"`
 }
 
 type receiptResponse struct {
@@ -250,7 +252,7 @@ func getReceipt(w http.ResponseWriter, r *http.Request, d module.Deps, p auth.Pr
 			ID: paymentID, Amount: int64(entry.Credit), PaidOn: entry.Date.Format("2006-01-02"),
 			Method: entry.Method, Reference: inv.PaymentReference,
 		},
-		Invoice:      receiptInvoice{ID: inv.ID, Number: inv.Number, Total: int64(inv.Total), Period: period},
+		Invoice:      receiptInvoice{ID: inv.ID, Number: inv.Number, NumberLabel: core.InvoiceLabel(inv.Number, inv.PaymentReference), Total: int64(inv.Total), Period: period},
 		BalanceAfter: int64(entry.Balance),
 		GeneratedAt:  s.GeneratedAt,
 	})

@@ -71,6 +71,7 @@ type warningActionResponse struct {
 	Affected []struct {
 		InvoiceID int64  `json:"invoice_id"`
 		Number    *int   `json:"invoice_number"`
+		Label     string `json:"invoice_label"`
 		Status    string `json:"status"`
 		Start     string `json:"start"`
 		End       string `json:"end"`
@@ -88,12 +89,14 @@ func TestPropertyChangesWarnWithoutRewritingInvoices(t *testing.T) {
 			statuses := []string{"draft", "open", "paid", "uncollectible", "void"}
 			var invoiceIDs []int64
 			var numbers []*int
+			var labels []string
 			for i, status := range statuses {
 				start := testkit.Date("2026-01-01").AddDate(0, 0, 7*i)
 				inv := warningPeriod(e, org, lease, start.Format("2006-01-02"), start.AddDate(0, 0, 6).Format("2006-01-02"), status)
 				if status != "void" {
 					invoiceIDs = append(invoiceIDs, inv.ID)
 					numbers = append(numbers, inv.Number)
+					labels = append(labels, core.InvoiceLabel(inv.Number, inv.PaymentReference))
 				}
 			}
 			otherLease := e.Lease(org, prop.ID, e.Contact(org, testkit.Kind("tenant"), testkit.Name("Warning tenant")).ID, warningLeaseTerms...)
@@ -139,7 +142,7 @@ func TestPropertyChangesWarnWithoutRewritingInvoices(t *testing.T) {
 				t.Fatalf("rent increase warning lost: %v", response.Warnings)
 			}
 			for i, affected := range response.Affected {
-				if affected.InvoiceID != invoiceIDs[i] || affected.Status != statuses[i] || !reflect.DeepEqual(affected.Number, numbers[i]) {
+				if affected.InvoiceID != invoiceIDs[i] || affected.Status != statuses[i] || !reflect.DeepEqual(affected.Number, numbers[i]) || affected.Label != labels[i] {
 					t.Fatalf("bad affected invoice: %+v", affected)
 				}
 				wantStart := testkit.Date("2026-01-01").AddDate(0, 0, 7*i)

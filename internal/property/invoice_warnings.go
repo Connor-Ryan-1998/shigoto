@@ -12,6 +12,7 @@ const warnBilledPeriods = "saved change overlaps existing invoice periods; exist
 type affectedInvoicePeriod struct {
 	InvoiceID     int64  `json:"invoice_id"`
 	InvoiceNumber *int   `json:"invoice_number,omitempty"`
+	InvoiceLabel  string `json:"invoice_label,omitempty"`
 	Status        string `json:"status"`
 	Start         string `json:"start"`
 	End           string `json:"end"`
@@ -20,7 +21,7 @@ type affectedInvoicePeriod struct {
 // affectedInvoicePeriods is conservative date-overlap advice, not a recalculation.
 func affectedInvoicePeriods(ctx context.Context, q core.Querier, orgID, leaseID int64, start time.Time, end *time.Time) ([]affectedInvoicePeriod, error) {
 	rows, err := q.Query(ctx, `
-		SELECT i.id, i.number, i.status, rp.period_start, rp.period_end
+		SELECT i.id, i.number, i.payment_reference, i.status, rp.period_start, rp.period_end
 		FROM rent_periods rp
 		JOIN invoices i ON i.org_id = rp.org_id AND i.id = rp.invoice_id
 		WHERE rp.org_id = $1 AND rp.lease_id = $2 AND i.status <> 'void'
@@ -35,9 +36,11 @@ func affectedInvoicePeriods(ctx context.Context, q core.Querier, orgID, leaseID 
 	for rows.Next() {
 		var item affectedInvoicePeriod
 		var from, to time.Time
-		if err := rows.Scan(&item.InvoiceID, &item.InvoiceNumber, &item.Status, &from, &to); err != nil {
+		var ref string
+		if err := rows.Scan(&item.InvoiceID, &item.InvoiceNumber, &ref, &item.Status, &from, &to); err != nil {
 			return nil, err
 		}
+		item.InvoiceLabel = core.InvoiceLabel(item.InvoiceNumber, ref)
 		item.Start, item.End = from.Format(dateLayout), to.Format(dateLayout)
 		affected = append(affected, item)
 	}

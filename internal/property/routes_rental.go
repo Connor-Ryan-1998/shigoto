@@ -115,6 +115,7 @@ type incomeJSON struct {
 	PaidOn        string `json:"paid_on"`
 	InvoiceID     int64  `json:"invoice_id"`
 	InvoiceNumber *int   `json:"invoice_number"`
+	InvoiceLabel  string `json:"invoice_label"`
 	Category      string `json:"category"`
 	InclGST       int64  `json:"incl_gst"`
 	GST           int64  `json:"gst"`
@@ -169,7 +170,7 @@ func accountantJSON(rp rentalProperty, res Item21Result, fy int) accountantPrope
 		Income: []incomeJSON{}, Expenses: []billLineJSON{}, Capital: []billLineJSON{}, Depreciation: []depreciationLineJSON{}}
 	for _, row := range rp.Income {
 		out.Income = append(out.Income, incomeJSON{
-			PaidOn: row.PaidOn.Format(dateLayout), InvoiceID: row.InvoiceID, InvoiceNumber: row.InvoiceNumber,
+			PaidOn: row.PaidOn.Format(dateLayout), InvoiceID: row.InvoiceID, InvoiceNumber: row.InvoiceNumber, InvoiceLabel: row.InvoiceLabel,
 			Category: row.Category, InclGST: int64(row.Incl), GST: int64(row.GST), ExGST: int64(row.Ex),
 		})
 	}
@@ -260,8 +261,8 @@ func writeRentalCSV(w http.ResponseWriter, kind string, fy int, props []rentalPr
 		name := safe(rp.Property.Name)
 		for _, row := range rp.Income {
 			desc := fmt.Sprintf("Invoice %d", row.InvoiceID)
-			if row.InvoiceNumber != nil {
-				desc = fmt.Sprintf("Invoice #%d", *row.InvoiceNumber)
+			if row.InvoiceLabel != "" {
+				desc = "Invoice " + row.InvoiceLabel
 			}
 			_ = cw.Write([]string{name, "income", row.PaidOn.Format(dateLayout), safe(row.Category), "", desc, "",
 				formatDollars(row.Incl), formatDollars(row.GST), formatDollars(row.Ex), ""})

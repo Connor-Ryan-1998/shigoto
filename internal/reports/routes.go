@@ -348,6 +348,7 @@ type incomeRowResponse struct {
 	PaymentID     int64  `json:"payment_id"`
 	InvoiceID     int64  `json:"invoice_id"`
 	InvoiceNumber *int   `json:"invoice_number,omitempty"`
+	InvoiceLabel  string `json:"invoice_label,omitempty"`
 	PaidOn        string `json:"paid_on"`
 	Category      string `json:"category"`
 	GSTCode       string `json:"gst_code"`
@@ -360,7 +361,7 @@ type incomeRowResponse struct {
 
 func incomeRowToResponse(r IncomeRow) incomeRowResponse {
 	return incomeRowResponse{
-		PaymentID: r.PaymentID, InvoiceID: r.InvoiceID, InvoiceNumber: r.InvoiceNumber,
+		PaymentID: r.PaymentID, InvoiceID: r.InvoiceID, InvoiceNumber: r.InvoiceNumber, InvoiceLabel: r.InvoiceLabel,
 		PaidOn: r.PaidOn.Format(dateLayout), Category: r.Category, GSTCode: string(r.Code),
 		InclGST: int64(r.Incl), GST: int64(r.GST), ExGST: int64(r.Ex),
 		PropertyID: r.PropertyID, ProjectID: r.ProjectID,
@@ -512,10 +513,7 @@ func transactionsCSVHandler(w http.ResponseWriter, r *http.Request, d module.Dep
 
 	rows := [][]string{{"date", "type", "category", "gst_code", "incl_gst", "gst", "ex_gst", "property", "project", "reference"}}
 	for _, row := range income {
-		reference := ""
-		if row.InvoiceNumber != nil {
-			reference = strconv.Itoa(*row.InvoiceNumber)
-		}
+		reference := row.InvoiceLabel
 		rows = append(rows, []string{
 			row.PaidOn.Format(dateLayout), "income", CSVSafe(row.Category), string(row.Code),
 			formatCents(row.Incl), formatCents(row.GST), formatCents(row.Ex),

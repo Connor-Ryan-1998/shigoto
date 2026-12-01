@@ -62,6 +62,11 @@ func TestLargePaymentReports(t *testing.T) {
 	if rows[0].Incl != 3_300_000_000 || rows[0].GST != 300_000_000 || rows[1].Incl != 3_300_000_000 || rows[1].GST != 0 {
 		t.Errorf("income allocation = %+v", rows)
 	}
+	for _, r := range rows {
+		if r.InvoiceLabel != "INV-20260701-01" {
+			t.Errorf("income row label = %q, want INV-20260701-01", r.InvoiceLabel)
+		}
+	}
 	bas := reports.BAS(rows, nil)
 	if bas.G1 != 6_600_000_000 || bas.G3 != 3_300_000_000 || bas.A1 != 300_000_000 {
 		t.Errorf("BAS = %+v", bas)
@@ -368,6 +373,11 @@ func TestTransactionsCSV(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no row with incl_gst = 110.00; rows=%+v", records[1:])
+	}
+	for _, row := range records[1:] {
+		if row[1] == "income" && !core.IsDailyReference(row[len(row)-1]) {
+			t.Errorf("income reference = %q, want the invoice's daily ID", row[len(row)-1])
+		}
 	}
 }
 

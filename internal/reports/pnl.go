@@ -23,6 +23,8 @@ type IncomeRow struct {
 	PaymentID     int64
 	InvoiceID     int64
 	InvoiceNumber *int
+	// InvoiceLabel is the invoice's displayed name (core.InvoiceLabel).
+	InvoiceLabel  string
 	PaidOn        time.Time
 	Category      string
 	Code          core.GSTCode
@@ -59,7 +61,7 @@ type ExpenseRow struct {
 // tables are fair game.
 func IncomeRows(ctx context.Context, q core.Querier, orgID int64, from, to time.Time) ([]IncomeRow, error) {
 	rows, err := q.Query(ctx, `
-		SELECT p.id, p.invoice_id, i.number, p.paid_on, i.source, p.amount
+		SELECT p.id, p.invoice_id, i.number, i.payment_reference, p.paid_on, i.source, p.amount
 		FROM payments p
 		JOIN invoices i ON i.id = p.invoice_id
 		WHERE i.org_id = $1 AND p.paid_on BETWEEN $2 AND $3
@@ -73,6 +75,7 @@ func IncomeRows(ctx context.Context, q core.Querier, orgID int64, from, to time.
 	type payment struct {
 		id, invoiceID int64
 		number        *int32
+		ref           string
 		paidOn        time.Time
 		source        string
 		amount        int64
@@ -80,7 +83,7 @@ func IncomeRows(ctx context.Context, q core.Querier, orgID int64, from, to time.
 	var payments []payment
 	for rows.Next() {
 		var p payment
-		if err := rows.Scan(&p.id, &p.invoiceID, &p.number, &p.paidOn, &p.source, &p.amount); err != nil {
+		if err := rows.Scan(&p.id, &p.invoiceID, &p.number, &p.ref, &p.paidOn, &p.source, &p.amount); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -129,7 +132,7 @@ func IncomeRows(ctx context.Context, q core.Querier, orgID int64, from, to time.
 
 		for _, share := range Allocate(core.Cents(p.amount), lines) {
 			out = append(out, IncomeRow{
-				PaymentID: p.id, InvoiceID: p.invoiceID, InvoiceNumber: number, PaidOn: p.paidOn,
+				PaymentID: p.id, InvoiceID: p.invoiceID, InvoiceNumber: number, InvoiceLabel: core.InvoiceLabel(number, p.ref), PaidOn: p.paidOn,
 				Category: category, Code: share.Line.Code, Incl: share.Incl, GST: share.GST, Ex: share.Ex,
 				PropertyID: share.Line.PropertyID, ProjectID: share.Line.ProjectID,
 			})

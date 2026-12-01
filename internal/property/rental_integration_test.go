@@ -91,6 +91,10 @@ func TestItem21CashBasisRent(t *testing.T) {
 	if got.Name != "Cottage" || got.GrossRent != 50000 || got.OtherIncome != 0 {
 		t.Fatalf("income = %+v", got)
 	}
+	csv := s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/accountant?fy=2027&format=csv", nil)
+	if !strings.Contains(string(csv.Body), "Invoice "+rent.PaymentReference+",") || !core.IsDailyReference(rent.PaymentReference) {
+		t.Errorf("accountant csv does not name rent invoice %s:\n%s", rent.PaymentReference, csv.Body)
+	}
 	want := map[string]int64{"council_rates": 80000, "capital_allowances": 45000}
 	if fmt.Sprint(got.Deductions) != fmt.Sprint(want) || got.TotalDeductions != 125000 || got.Net != 50000-125000 {
 		t.Fatalf("deductions = %+v", got)
