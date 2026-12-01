@@ -250,22 +250,30 @@ func (r *renderer) render(m Model, logo []byte) {
 		for _, row := range s.Rows {
 			// The description wraps (a stored PDF can't be corrected, so
 			// nothing is cut off); the other cells sit on its first line.
+			// A row that fits a page starts on one; a taller description
+			// continues line by line onto the next pages under a repeated
+			// header.
 			desc := r.wrap(row[0], tableX[0].w)
 			height := float64(len(desc)) * rowH
-			if r.pdf.GetY()+height > bottomY {
+			fitsHere := r.pdf.GetY()+height <= bottomY
+			fitsFreshPage := margin+rowH+height <= bottomY
+			if !fitsHere && (fitsFreshPage || r.pdf.GetY()+rowH > bottomY) {
 				r.newPage()
 				r.tableHeader(s.Header)
 				r.font("go", 9)
 			}
-			top := r.pdf.GetY()
 			for i, c := range tableX[1:] {
 				r.fit(c.x, c.w, row[i+1], c.right)
 			}
 			for _, l := range desc {
+				if r.pdf.GetY()+rowH > bottomY {
+					r.newPage()
+					r.tableHeader(s.Header)
+					r.font("go", 9)
+				}
 				r.fit(tableX[0].x, tableX[0].w, l, false)
 				r.nl(rowH)
 			}
-			r.pdf.SetY(top + height)
 		}
 		r.nl(10)
 	}
