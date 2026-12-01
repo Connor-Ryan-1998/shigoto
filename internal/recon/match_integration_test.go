@@ -310,6 +310,50 @@ func TestAutoMatchOnlyUnambiguous(t *testing.T) {
 	}
 }
 
+// TestAutoMatchDailyReferenceBoundary covers that a payment naming
+// INV-20261201-100 never auto-matches invoice INV-20261201-10 (whose
+// stripped reference is a prefix of it), even with equal amounts.
+func TestAutoMatchDailyReferenceBoundary(t *testing.T) {
+	e := testkit.New(t)
+	pool, ctx := e.Pool, e.Ctx
+	org := e.Org("acme")
+	contactID := e.Contact(org).ID
+
+	ten := e.Invoice(org, contactID, testkit.Amount(40000), testkit.InvoiceGST("N-T"), testkit.Issued(time.Now()))
+	hundred := e.Invoice(org, contactID, testkit.Amount(40000), testkit.InvoiceGST("N-T"), testkit.Issued(time.Now()))
+	for id, ref := range map[int64]string{ten.ID: "INV-20261201-10", hundred.ID: "INV-20261201-100"} {
+		if _, err := pool.Exec(ctx, `UPDATE invoices SET payment_reference = $3 WHERE org_id = $1 AND id = $2`, org.ID, id, ref); err != nil {
+			t.Fatalf("set ref: %v", err)
+		}
+	}
+	testBankLineID(t, pool, org.ID, 40000, testkit.Date("2026-12-02"), "Transfer INV-20261201-100")
+
+	matched, err := recon.AutoMatch(ctx, pool, org.ID)
+	if err != nil {
+		t.Fatalf("AutoMatch: %v", err)
+	}
+	if matched != 1 {
+		t.Fatalf("matched = %d, want 1", matched)
+	}
+	for id, want := range map[int64]string{hundred.ID: "paid", ten.ID: "open"} {
+		inv, err := core.GetInvoice(ctx, pool, org.ID, id)
+		if err != nil {
+			t.Fatalf("GetInvoice: %v", err)
+		}
+		if inv.Status != want {
+			t.Errorf("invoice %s status = %s, want %s", inv.PaymentReference, inv.Status, want)
+		}
+	}
+
+	testBankLineID(t, pool, org.ID, 40000, testkit.Date("2026-12-02"), "Transfer INV-20261201-10")
+	if matched, err = recon.AutoMatch(ctx, pool, org.ID); err != nil || matched != 1 {
+		t.Fatalf("second AutoMatch = %d, %v; want 1", matched, err)
+	}
+	if inv, err := core.GetInvoice(ctx, pool, org.ID, ten.ID); err != nil || inv.Status != "paid" {
+		t.Fatalf("-10 after its own payment: %+v, %v; want paid", inv.Status, err)
+	}
+}
+
 // TestIgnoreReasonValidated covers that Ignore only accepts its five
 // defined reasons and marks the line ignored with the given reason.
 func TestIgnoreReasonValidated(t *testing.T) {

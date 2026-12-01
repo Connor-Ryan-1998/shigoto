@@ -1,0 +1,32 @@
+- name: exact
+  desc: Transfer INV-20261201-10
+  ref: INV-20261201-10
+  want: true
+- name: spaced_lower
+  desc: transfer inv 20261201 10 thanks
+  ref: INV-20261201-10
+  want: true
+- name: longer_number
+  desc: Transfer INV-20261201-100
+  ref: INV-20261201-10
+  want: false
+- name: longer_number_own_ref
+  desc: Transfer INV-20261201-100
+  ref: INV-20261201-100
+  want: true
+- name: second_occurrence
+  desc: INV-20261201-100 INV-20261201-10
+  ref: INV-20261201-10
+  want: true
+- name: legacy_ref
+  desc: Payment INV-7KQ2M4XP
+  ref: INV-7KQ2M4XP
+  want: true
+- name: glued_digits
+  desc: INV2026120110 1234
+  ref: INV-20261201-10
+  want: false
+- name: empty_ref
+  desc: Transfer
+  ref: "-"
+  want: false
