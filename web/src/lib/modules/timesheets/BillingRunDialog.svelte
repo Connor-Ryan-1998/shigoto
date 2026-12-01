@@ -36,7 +36,7 @@
 
 	type Contact = { id: number; name: string; kind: string };
 	type Preview = { projects: PreviewProject[] };
-	type RunInvoice = { invoice: { id: number; number: number | null; status: string }; issue_error?: string };
+	type RunInvoice = { invoice: { id: number; number: number | null; number_label: string; status: string }; issue_error?: string };
 	type RunResult = { invoices: RunInvoice[] };
 
 	let contacts = $state<Contact[]>([]);
@@ -193,7 +193,7 @@
 	}
 
 	function invoiceLabel(inv: RunInvoice['invoice']): string {
-		return inv.number !== null ? `Invoice #${inv.number}` : 'Draft invoice';
+		return inv.number_label ? `Invoice ${inv.number_label}` : 'Draft invoice';
 	}
 </script>
 

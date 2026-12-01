@@ -22,6 +22,7 @@
 	type DetailRow = {
 		payment_id?: number;
 		invoice_number?: number;
+		invoice_label?: string;
 		paid_on?: string;
 		expense_id?: number;
 		line_id?: number;
@@ -244,7 +245,7 @@
 							<td>{row.paid_on ?? row.spent_on}</td>
 							<td>
 								{#if row.payment_id !== undefined}
-									Invoice {row.invoice_number ?? '(draft)'}
+									Invoice {row.invoice_label || '(draft)'}
 								{:else}
 									Expense {row.expense_id}
 								{/if}

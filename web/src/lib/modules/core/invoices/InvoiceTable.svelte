@@ -5,6 +5,7 @@
 	export type InvoiceListItem = {
 		id: number;
 		number: number | null;
+		number_label: string;
 		contact_name: string;
 		issue_date: string | null;
 		due_date: string | null;
@@ -32,7 +33,7 @@
 </script>
 
 {#snippet numberCell(row: InvoiceListItem)}
-	<a href={`/${org}/invoices/${row.id}`}>{row.number ?? 'Draft'}</a>
+	<a href={`/${org}/invoices/${row.id}`}>{row.number_label || 'Draft'}</a>
 {/snippet}
 
 {#snippet issueDateCell(row: InvoiceListItem)}

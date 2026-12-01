@@ -151,7 +151,7 @@
 						<ul class="flex flex-col gap-2">
 							{#each project.invoices as inv (inv.id)}
 								<li class="flex justify-between gap-2">
-									<a class="link" href={`/portal/${org}/invoices/${inv.id}`}>Invoice {inv.number ?? inv.id}</a>
+									<a class="link" href={`/portal/${org}/invoices/${inv.id}`}>Invoice {inv.number_label || inv.id}</a>
 									<span class="tabular-nums">{money(inv.total)}</span>
 								</li>
 							{/each}

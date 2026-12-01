@@ -8,6 +8,7 @@
 	type OpenInvoice = {
 		id: number;
 		number: number | null;
+		number_label: string;
 		contact_name: string;
 		outstanding: number;
 	};
@@ -44,7 +45,7 @@
 			if (q === '') return true;
 			return (
 				inv.contact_name.toLowerCase().includes(q) ||
-				String(inv.number ?? '').includes(q)
+				inv.number_label.toLowerCase().includes(q)
 			);
 		})
 	);
@@ -52,7 +53,7 @@
 
 <div class="flex flex-col gap-3">
 	<Field label="Search open invoices" id="match-invoice-search">
-		<input class="input w-full" id="match-invoice-search" bind:value={search} placeholder="Contact or invoice number" />
+		<input class="input w-full" id="match-invoice-search" bind:value={search} placeholder="Contact or invoice ID" />
 	</Field>
 
 	{#if loadError}
@@ -64,7 +65,7 @@
 			{#each filtered as inv (inv.id)}
 				<li class="flex items-center justify-between gap-3 rounded-box border border-base-300 px-3 py-2">
 					<span class="text-sm">
-						{inv.number !== null ? `#${inv.number}` : 'Draft'} — {inv.contact_name} —
+						{inv.number_label || 'Draft'} — {inv.contact_name} —
 						<Money cents={inv.outstanding} />
 					</span>
 					<Button disabled={busy} onclick={() => onMatch(inv.id)}>Match</Button>

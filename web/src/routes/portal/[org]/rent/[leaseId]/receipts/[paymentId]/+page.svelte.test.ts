@@ -11,7 +11,7 @@ const receipt = {
 	tenant_names: ['Tina Tenant', 'Co Tenant'],
 	property_address: '5 Banksia St, Fitzroy',
 	payment: { id: 11, amount: 62000, paid_on: '2026-11-21', method: 'bank_transfer', reference: 'REF-1' },
-	invoice: { id: 9, number: 42, total: 62000, period: 'Rent 21–27 Nov 2026' },
+	invoice: { id: 9, number: 42, number_label: 'INV-20261121-01', total: 62000, period: 'Rent 21–27 Nov 2026' },
 	balance_after: 0,
 	generated_at: '2026-11-21T10:00:00Z'
 };
@@ -30,7 +30,8 @@ describe('portal payment receipt', () => {
 		expect(screen.getByText('Bank transfer')).toBeTruthy();
 		expect(screen.getByText('Rent 21–27 Nov 2026')).toBeTruthy();
 		expect(screen.getByText('REF-1')).toBeTruthy();
-		expect(screen.getByText('#42')).toBeTruthy();
+		expect(screen.getByText('INV-20261121-01')).toBeTruthy();
+		expect(screen.queryByText('#42')).toBeNull();
 	});
 
 	it('prints', async () => {

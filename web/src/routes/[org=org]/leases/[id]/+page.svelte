@@ -43,6 +43,7 @@
 	type AffectedInvoice = {
 		invoice_id: number;
 		invoice_number?: number;
+		invoice_label?: string;
 		status: string;
 		start: string;
 		end: string;
@@ -173,7 +174,7 @@
 			{#each affectedInvoices as invoice (`${invoice.invoice_id}:${invoice.start}`)}
 				<li>
 					<a class="link" href={`/${org}/invoices/${invoice.invoice_id}`}>
-						{invoice.status === 'draft' ? `Draft invoice ${invoice.invoice_id}` : invoice.invoice_number != null ? `Invoice #${invoice.invoice_number}` : `Invoice ${invoice.invoice_id}`}
+						{invoice.status === 'draft' ? `Draft invoice ${invoice.invoice_id}` : invoice.invoice_label ? `Invoice ${invoice.invoice_label}` : `Invoice ${invoice.invoice_id}`}
 					</a>
 					· {invoice.status} · <span>{invoice.start} to {invoice.end}</span>
 				</li>

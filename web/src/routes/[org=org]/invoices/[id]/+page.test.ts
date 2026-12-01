@@ -15,6 +15,7 @@ function invoice(overrides: Record<string, unknown> = {}) {
 		id: 7,
 		contact_name: 'Jane Client',
 		number: 3,
+		number_label: 'INV-20261101-01',
 		status: 'open',
 		written_off: false,
 		issue_date: '2026-11-01',
@@ -140,7 +141,7 @@ describe('invoice detail PDF and email', () => {
 		unmount();
 
 		for (const status of ['draft', 'void']) {
-			mockApi({ [`GET ${BASE}`]: invoice({ status, number: status === 'draft' ? null : 3 }) });
+			mockApi({ [`GET ${BASE}`]: invoice({ status, number: status === 'draft' ? null : 3, number_label: status === 'draft' ? '' : 'INV-20261101-01' }) });
 			const r = render(Page);
 			await screen.findByText('Jane Client');
 			expect(actions().queryByRole('button', { name: 'Send email' })).toBeNull();
@@ -165,7 +166,7 @@ describe('invoice detail PDF and email', () => {
 	});
 
 	it('opens the email dialog with the server defaults and sends', async () => {
-		const defaults = { to: 'jo@client.test', subject: 'Acme: invoice #3 for $100.00', message: 'Hi Jo', attachment: 'Invoice-3.pdf', last_emailed: null };
+		const defaults = { to: 'jo@client.test', subject: 'Acme: invoice INV-20261101-01 for $100.00', message: 'Hi Jo', attachment: 'INV-20261101-01.pdf', last_emailed: null };
 		mockApi({
 			[`GET ${BASE}`]: invoice(),
 			[`GET ${BASE}/email`]: defaults,
@@ -173,9 +174,11 @@ describe('invoice detail PDF and email', () => {
 		});
 		render(Page);
 		await screen.findByText('Jane Client');
+		expect(screen.getByRole('heading', { name: 'Invoice INV-20261101-01' })).toBeTruthy();
 		await fireEvent.click(actions().getByRole('button', { name: 'Send email' }));
 		expect(((await screen.findByLabelText('To')) as HTMLInputElement).value).toBe('jo@client.test');
-		expect(screen.getByText('Invoice-3.pdf')).toBeTruthy();
+		expect(within(screen.getByRole('dialog')).getByText('Email invoice INV-20261101-01')).toBeTruthy();
+		expect(screen.getByText('INV-20261101-01.pdf')).toBeTruthy();
 		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send email' }));
 		expect(await screen.findByText('Invoice emailed')).toBeTruthy();
 		expect(apiMock).toHaveBeenCalledWith('POST', `${BASE}/email`, { to: 'jo@client.test', subject: defaults.subject, message: 'Hi Jo' });

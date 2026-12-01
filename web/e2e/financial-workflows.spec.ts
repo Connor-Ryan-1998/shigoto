@@ -26,7 +26,7 @@ async function api<T>(request: APIRequestContext, method: string, path: string, 
 }
 
 type Contact = { id: number; kind: string };
-type Invoice = { id: number; number: number; status: string; total: number; lines: { description: string }[]; payments: { amount: number }[] };
+type Invoice = { id: number; number: number; number_label: string; status: string; total: number; lines: { description: string }[]; payments: { amount: number }[] };
 
 test.beforeAll(async () => {
 	stack = await startStack({
@@ -247,7 +247,7 @@ test('bank credit pays an invoice and reaches report and CSV', async ({ page }) 
 	expect(imported.ok(), await imported.text()).toBeTruthy();
 	await page.goto(`${base}/finance/reconciliation?account_id=${account.id}`);
 	await page.getByRole('row').filter({ hasText: 'Financial credit' }).getByRole('button', { name: 'View', exact: true }).click();
-	await page.getByRole('listitem').filter({ hasText: `#${inv.number} —` }).getByRole('button', { name: 'Match', exact: true }).click();
+	await page.getByRole('listitem').filter({ hasText: `${inv.number_label} —` }).getByRole('button', { name: 'Match', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Bank line details' })).not.toBeVisible();
 	const paid = await api<Invoice>(page.request, 'GET', `/invoices/${inv.id}`);
 	expect(paid).toMatchObject({ status: 'paid', payments: [{ amount: 15000 }] });

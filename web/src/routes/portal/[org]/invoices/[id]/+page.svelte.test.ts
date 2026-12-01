@@ -18,6 +18,7 @@ beforeEach(() => {
 const baseInvoice = {
 	id: 7,
 	number: 3,
+	number_label: 'INV-20261101-01',
 	status: 'open',
 	issue_date: '2026-11-01',
 	due_date: '2026-11-15',
@@ -38,6 +39,7 @@ describe('portal invoice detail page', () => {
 
 		await screen.findByText('REF-ABC123');
 		expect(screen.queryByRole('link', { name: 'Pay by card' })).toBeNull();
+		expect(screen.getByRole('heading', { name: 'Invoice INV-20261101-01' })).toBeTruthy();
 	});
 
 	it('shows "Pay by card" when provider_url is set', async () => {

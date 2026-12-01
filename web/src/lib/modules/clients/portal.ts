@@ -44,7 +44,7 @@ export type PortalProject = {
 	start_date: string | null;
 	end_date: string | null;
 	documents: Record<'to_sign' | 'signed' | 'discovery' | 'shared' | 'inactive', PortalDocument[]>;
-	invoices: { id: number; number: number | null; status: string; total: number; due_date: string | null }[];
+	invoices: { id: number; number: number | null; number_label: string; status: string; total: number; due_date: string | null }[];
 };
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {

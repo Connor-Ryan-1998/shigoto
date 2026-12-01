@@ -14,6 +14,7 @@
 	type InvoiceDetail = {
 		id: number;
 		number: number | null;
+		number_label: string;
 		status: string;
 		issue_date: string | null;
 		due_date: string | null;
@@ -106,7 +107,7 @@
 	</EmptyState>
 {:else if invoice}
 	{@const inv = invoice}
-<PageHeader title={inv.number !== null ? `Invoice #${inv.number}` : 'Invoice'} back={{ href: `/portal/${page.params.org}/invoices`, label: 'Back to invoices' }}>
+<PageHeader title={inv.number_label ? `Invoice ${inv.number_label}` : 'Invoice'} back={{ href: `/portal/${page.params.org}/invoices`, label: 'Back to invoices' }}>
 		{#snippet actions()}
 			<StatusBadge status={inv.status} tone={STATUS_TONE[inv.status] ?? 'info'} />
 		{/snippet}

@@ -37,14 +37,14 @@ describe('rental report view', () => {
 		setPage({ params: { org: 'acme' }, url: '/acme/reports/rental?kind=accountant&fy=2027' });
 		mockApi({ 'GET /api/v1/orgs/acme/rental-reports/accountant?fy=2027': { fy: 2027, properties: [{
 			...summary, warnings: [],
-			income: [{ paid_on: '2026-07-03', invoice_id: 1, invoice_number: 42, category: 'Rent', incl_gst: 50000, gst: 0, ex_gst: 50000 }],
+			income: [{ paid_on: '2026-07-03', invoice_id: 1, invoice_number: 42, invoice_label: 'INV-20260703-01', category: 'Rent', incl_gst: 50000, gst: 0, ex_gst: 50000 }],
 			expenses: [{ expense_id: 5, line_id: 6, spent_on: '2026-08-01', supplier: 'BCC', description: 'Rates', category: 'Council rates', capital: false, item21_label: 'council_rates', incl_gst: 240000, gst: 0, ex_gst: 240000, receipt_file_id: null, receipt_name: '' }],
 			capital: [{ expense_id: 7, line_id: 8, spent_on: '2026-08-10', supplier: '', description: 'Aircon', category: 'Equipment', capital: true, item21_label: null, incl_gst: 320000, gst: 29091, ex_gst: 290909, receipt_file_id: null, receipt_name: '' }],
 			depreciation: [{ item_id: 1, name: 'Building', type: 'capital_works', amount: 750000 }]
 		}] } });
 		render(Page);
 		expect(await screen.findByRole('heading', { name: 'Accountant report FY2026–27' })).toBeTruthy();
-		expect(screen.getByRole('table', { name: 'Cottage income' }).textContent).toContain('Invoice #42');
+		expect(screen.getByRole('table', { name: 'Cottage income' }).textContent).toContain('Invoice INV-20260703-01');
 		expect(screen.getByRole('table', { name: 'Cottage expenses' }).textContent).toContain('Rates');
 		expect(screen.getByRole('table', { name: 'Cottage capital purchases' }).textContent).toContain('Aircon');
 		expect(screen.getByRole('table', { name: 'Cottage depreciation' }).textContent).toContain('$7,500.00');

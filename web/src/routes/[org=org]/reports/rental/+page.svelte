@@ -17,7 +17,7 @@
 	type Summary = {
 		property_id: number; name: string; gross_rent: number; other_income: number;
 		deductions: Record<string, number>; total_deductions: number; net: number; warnings: string[];
-		income?: { paid_on: string; invoice_id: number; invoice_number: number | null; category: string; incl_gst: number; gst: number; ex_gst: number }[];
+		income?: { paid_on: string; invoice_id: number; invoice_number: number | null; invoice_label: string; category: string; incl_gst: number; gst: number; ex_gst: number }[];
 		expenses?: Line[]; capital?: Line[];
 		depreciation?: { item_id: number; name: string; type: string; amount: number }[];
 	};
@@ -129,7 +129,7 @@
 								<thead><tr><th>Received</th><th>Invoice</th><th>Category</th><th class="text-right">Ex GST</th><th class="text-right">GST</th><th class="text-right">Total</th></tr></thead>
 								<tbody>
 									{#each s.income ?? [] as r, i (i)}
-										<tr><td>{date(r.paid_on)}</td><td>{r.invoice_number ? `Invoice #${r.invoice_number}` : `Invoice ${r.invoice_id}`}</td><td>{r.category}</td>
+										<tr><td>{date(r.paid_on)}</td><td>{r.invoice_label ? `Invoice ${r.invoice_label}` : `Invoice ${r.invoice_id}`}</td><td>{r.category}</td>
 											<td class="text-right tabular-nums">{money(r.ex_gst)}</td><td class="text-right tabular-nums">{money(r.gst)}</td><td class="text-right tabular-nums">{money(r.incl_gst)}</td></tr>
 									{:else}
 										<tr><td colspan="6">None.</td></tr>

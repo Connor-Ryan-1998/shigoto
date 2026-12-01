@@ -14,7 +14,7 @@ const lease = {
 };
 const affected = [
 	{ invoice_id: 9, status: 'draft', start: '2026-01-01', end: '2026-01-07' },
-	{ invoice_id: 10, invoice_number: 42, status: 'paid', start: '2026-01-08', end: '2026-01-14' }
+	{ invoice_id: 10, invoice_number: 42, invoice_label: 'INV-20260108-01', status: 'paid', start: '2026-01-08', end: '2026-01-14' }
 ];
 const ledger = {
 	periods: affected.map((p) => ({ ...p, amount_due: 50000, invoice_status: p.status, paid: p.status === 'paid' ? 50000 : 0 })),
@@ -50,7 +50,7 @@ describe('billed-period lease warnings', () => {
 		await fireEvent.submit(await actionForm(button));
 		const panel = await screen.findByRole('status', { name: 'Invoice review required' });
 		expect(within(panel).getByRole('link', { name: /Draft invoice 9/ }).getAttribute('href')).toBe('/acme/invoices/9');
-		expect(within(panel).getByRole('link', { name: /Invoice #42/ }).getAttribute('href')).toBe('/acme/invoices/10');
+		expect(within(panel).getByRole('link', { name: /Invoice INV-20260108-01/ }).getAttribute('href')).toBe('/acme/invoices/10');
 		expect(within(panel).getByText(/2026-01-01 to 2026-01-07/)).toBeTruthy();
 		expect(await screen.findByText(/Existing rent increase warning/)).toBeTruthy();
 		await vi.waitFor(() => expect(apiMock.mock.calls.filter(([m,p]) => m === 'GET' && p.endsWith('/ledger'))).toHaveLength(2));

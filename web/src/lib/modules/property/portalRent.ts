@@ -32,7 +32,7 @@ export type Receipt = {
 	tenant_names: string[];
 	property_address: string;
 	payment: { id: number; amount: number; paid_on: string; method: string; reference: string };
-	invoice: { id: number; number: number | null; total: number; period: string };
+	invoice: { id: number; number: number | null; number_label: string; total: number; period: string };
 	balance_after: number;
 	generated_at: string;
 };

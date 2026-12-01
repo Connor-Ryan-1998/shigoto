@@ -23,7 +23,7 @@ describe('client project page', () => {
 					shared: [],
 					inactive: [d({ id: 5, title: 'Old NDA', status: 'withdrawn' })]
 				},
-				invoices: [{ id: 9, number: 142, status: 'open', total: 50000, due_date: '2026-12-05' }]
+				invoices: [{ id: 9, number: 142, number_label: 'INV-20261120-03', status: 'open', total: 50000, due_date: '2026-12-05' }]
 			}
 		});
 		render(Page);
@@ -44,7 +44,7 @@ describe('client project page', () => {
 		const inactive = screen.getByText('Old NDA').closest('li')!;
 		expect(within(inactive).queryByRole('link', { name: /sign/i })).toBeNull();
 		expect(within(inactive).getByText('Withdrawn')).toBeTruthy();
-		expect(screen.getByRole('link', { name: /142/ }).getAttribute('href')).toBe('/portal/acme/invoices/9');
+		expect(screen.getByRole('link', { name: /INV-20261120-03/ }).getAttribute('href')).toBe('/portal/acme/invoices/9');
 	});
 
 	it('lists the project\'s quotes when the quotes module is on', async () => {

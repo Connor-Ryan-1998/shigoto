@@ -71,7 +71,7 @@
 				<dt class="text-base-content/70">Method</dt><dd>{METHOD_LABEL[r.payment.method] ?? r.payment.method}</dd>
 				{#if r.payment.reference}<dt class="text-base-content/70">Reference</dt><dd>{r.payment.reference}</dd>{/if}
 				<dt class="text-base-content/70">For</dt><dd>{r.invoice.period}</dd>
-				{#if r.invoice.number !== null}<dt class="text-base-content/70">Invoice</dt><dd>#{r.invoice.number}</dd>{/if}
+				{#if r.invoice.number_label}<dt class="text-base-content/70">Invoice</dt><dd>{r.invoice.number_label}</dd>{/if}
 				<dt class="text-base-content/70">Balance after payment</dt><dd><Money cents={r.balance_after} /></dd>
 			</dl>
 			<p class="text-xs text-base-content/70">Receipt no. {r.payment.id} · Generated <DateText iso={r.generated_at.slice(0, 10)} /></p>

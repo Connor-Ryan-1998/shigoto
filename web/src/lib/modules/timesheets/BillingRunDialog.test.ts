@@ -33,7 +33,7 @@ const PREVIEW_URL = (client: number) => `GET /api/v1/orgs/acme/billing-runs/prev
 const RUN = 'POST /api/v1/orgs/acme/billing-runs';
 
 function invoice(id: number, status = 'draft') {
-	return { id, number: status === 'draft' ? null : id, status, contact_name: 'Client Co', total: 1000 };
+	return { id, number: status === 'draft' ? null : id, number_label: status === 'draft' ? '' : `INV-20261107-${String(id).padStart(2, '0')}`, status, contact_name: 'Client Co', total: 1000 };
 }
 
 function mount() {
@@ -85,7 +85,7 @@ describe('billing run dialog', () => {
 		mount();
 		await dialog().findByText('Design');
 		await fireEvent.click(dialog().getByRole('button', { name: 'Create invoices' }));
-		const first = await dialog().findByRole('link', { name: /Invoice #77/ });
+		const first = await dialog().findByRole('link', { name: /Invoice INV-20261107-77/ });
 		expect(first.getAttribute('href')).toBe('/acme/invoices/77');
 		expect(dialog().getByRole('link', { name: /Draft invoice/ }).getAttribute('href')).toBe('/acme/invoices/78');
 		expect(dialog().getByText(/invalid state/)).toBeTruthy();

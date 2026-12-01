@@ -38,6 +38,7 @@
 		id: number;
 		contact_name: string;
 		number: number | null;
+		number_label: string;
 		status: string;
 		written_off: boolean;
 		issue_date: string | null;
@@ -331,7 +332,7 @@
 	</EmptyState>
 {:else if invoice}
 	{@const inv = invoice}
-	<PageHeader title={inv.number !== null ? `Invoice #${inv.number}` : 'Draft invoice'} back={{ href: `/${page.params.org}/invoices`, label: 'Back to invoices' }}>
+	<PageHeader title={inv.number_label ? `Invoice ${inv.number_label}` : 'Draft invoice'} back={{ href: `/${page.params.org}/invoices`, label: 'Back to invoices' }}>
 		{#snippet actions()}
 			<StatusBadge status={inv.status} tone={STATUS_TONE[inv.status] ?? 'info'} />
 		{/snippet}
@@ -457,7 +458,7 @@
 	{#if emailDefaults}
 		<SendEmailDialog
 			bind:open={emailDialogOpen}
-			title={`Email invoice #${inv.number}`}
+			title={`Email invoice ${inv.number_label}`}
 			defaults={emailDefaults}
 			attachment={emailDefaults.attachment}
 			warning={emailDefaults.last_emailed

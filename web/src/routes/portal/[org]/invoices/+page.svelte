@@ -12,6 +12,7 @@
 	type InvoiceListItem = {
 		id: number;
 		number: number | null;
+		number_label: string;
 		status: string;
 		due_date: string | null;
 		total: number;
@@ -64,7 +65,7 @@
 
 {#snippet numberCell(inv: InvoiceListItem)}
 	<a class="link link-primary" href={`/portal/${page.params.org}/invoices/${inv.id}`}>
-		{inv.number !== null ? `#${inv.number}` : 'Invoice'}
+		{inv.number_label || 'Invoice'}
 	</a>
 {/snippet}
 {#snippet statusCell(inv: InvoiceListItem)}

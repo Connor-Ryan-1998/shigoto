@@ -30,6 +30,7 @@ const DETAIL = {
       payment_id: 9,
       invoice_id: 3,
       invoice_number: 42,
+      invoice_label: "INV-20261002-01",
       paid_on: "2026-10-02",
       category: "Rent",
       gst_code: "GST",
@@ -102,7 +103,7 @@ describe("reports page", () => {
     render(Page);
     (await screen.findByRole("button", { name: "1A GST on sales" })).click();
     expect(await screen.findByText("1A detail")).toBeTruthy();
-    expect(screen.getByText("Invoice 42")).toBeTruthy();
+    expect(screen.getByText("Invoice INV-20261002-01")).toBeTruthy();
     const paths = apiMock.mock.calls.map((c) => c[1] as string);
     expect(paths).toContain(
       "/api/v1/orgs/acme/reports/bas/detail?period=FY2027-Q2&field=1A",
