@@ -49,6 +49,16 @@ describe('portal invoice detail page', () => {
 		expect(link.getAttribute('href')).toBe('https://pay.example/inv/7');
 	});
 
+	it('links the invoice PDF download', async () => {
+		apiMock.mockResolvedValue(baseInvoice);
+
+		render(Page);
+
+		const link = (await screen.findByRole('link', { name: 'Download PDF' })) as HTMLAnchorElement;
+		expect(link.getAttribute('href')).toBe('/api/v1/portal/acme/invoices/7/pdf');
+		expect(link.hasAttribute('download')).toBe(true);
+	});
+
 	it('shows the payment reference prominently', async () => {
 		apiMock.mockResolvedValue(baseInvoice);
 

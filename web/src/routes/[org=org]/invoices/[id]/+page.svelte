@@ -14,6 +14,7 @@
 		type NewPayment
 	} from '../../../../lib/modules/core/invoices/PaymentDialog.svelte';
 	import InvoiceStatusDialog from '../../../../lib/modules/core/invoices/InvoiceStatusDialog.svelte';
+	import SendEmailDialog, { type EmailDraft } from '../../../../lib/components/SendEmailDialog.svelte';
 
 	type Line = {
 		id: number;
@@ -50,7 +51,12 @@
 		payments: Payment[];
 		provider_url: string;
 		external_ref?: string;
+		last_emailed?: LastEmailed | null;
 	};
+
+	type LastEmailed = { to: string; sent_at: string; sent_by_name: string };
+
+	type EmailDefaults = EmailDraft & { attachment: string; last_emailed: LastEmailed | null };
 
 	const STATUS_TONE: Record<string, 'success' | 'warning' | 'danger' | 'info'> = {
 		draft: 'info',
@@ -83,6 +89,21 @@
 	// (losing scroll position and keyboard focus) for a refresh the user
 	// didn't ask to wait through.
 	let refreshing = $state(false);
+	let emailDialogOpen = $state(false);
+	let emailDefaults = $state<EmailDefaults | null>(null);
+	let notice = $state('');
+
+	// Draft and void invoices are never emailed (the server refuses too).
+	const canEmail = $derived(invoice !== null && invoice.status !== 'draft' && invoice.status !== 'void');
+
+	const sentAtFormat = new Intl.DateTimeFormat('en-AU', {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit'
+	});
+	const emailedOn = (iso: string) => sentAtFormat.format(new Date(iso));
 
 	// canSend: an issued invoice can only be (re)sent to the payment
 	// provider if it never reached one (no provider_url yet) and the org's
@@ -171,6 +192,29 @@
 		runAction(async () => {
 			await api('POST', `/api/v1/orgs/${org}/invoices/${page.params.id}/send`);
 		});
+	}
+
+	// The dialog starts from the server's defaults (contact email, subject,
+	// message and the stored PDF's name), fetched fresh on every open.
+	async function openEmailDialog() {
+		if (actionBusy) return;
+		actionBusy = true;
+		actionError = '';
+		try {
+			const org = page.params.org;
+			emailDefaults = await api<EmailDefaults>('GET', `/api/v1/orgs/${org}/invoices/${page.params.id}/email`);
+			emailDialogOpen = true;
+		} catch (e) {
+			actionError = e instanceof ApiError ? e.message : 'Something went wrong.';
+		} finally {
+			actionBusy = false;
+		}
+	}
+
+	async function sendEmail(draft: EmailDraft) {
+		const org = page.params.org;
+		invoice = await api<InvoiceDetail>('POST', `/api/v1/orgs/${org}/invoices/${page.params.id}/email`, draft);
+		notice = 'Invoice emailed';
 	}
 
 	function voidInvoice() {
@@ -286,12 +330,16 @@
 	</div>
 
 	<section class="mb-6 flex flex-wrap gap-3" aria-label="Invoice actions">
+		<a class="btn btn-outline" href={`/api/v1/orgs/${page.params.org}/invoices/${inv.id}/pdf`} download>Download PDF</a>
+		{#if canEmail}
+			<Button disabled={actionBusy} onclick={openEmailDialog}>Send email</Button>
+		{/if}
 		{#if inv.status === 'draft'}
 			<Button disabled={actionBusy} onclick={issue}>Issue</Button>
 			<Button variant="danger" disabled={actionBusy} onclick={voidInvoice}>Void</Button>
 		{:else if inv.status === 'open'}
 			{#if canSend}
-				<Button disabled={actionBusy} onclick={sendInvoice}>Send</Button>
+				<Button variant="secondary" disabled={actionBusy} onclick={sendInvoice}>Resend to Stripe</Button>
 			{/if}
 			<Button variant="secondary" disabled={actionBusy} onclick={openPaymentDialog}>
 				Record payment
@@ -312,6 +360,12 @@
 			{/if}
 		{/if}
 	</section>
+
+	{#if inv.last_emailed}
+		<p class="mb-4 text-sm text-base-content/70">
+			Emailed {emailedOn(inv.last_emailed.sent_at)} to {inv.last_emailed.to} by {inv.last_emailed.sent_by_name}
+		</p>
+	{/if}
 
 	<h2 class="mt-6 mb-3 text-lg font-semibold">Lines</h2>
 	<DataTable
@@ -376,6 +430,23 @@
 		busy={actionBusy}
 		onSubmit={changeStatus}
 	/>
+
+	{#if emailDefaults}
+		<SendEmailDialog
+			bind:open={emailDialogOpen}
+			title={`Email invoice #${inv.number}`}
+			defaults={emailDefaults}
+			attachment={emailDefaults.attachment}
+			warning={emailDefaults.last_emailed
+				? `This invoice was already emailed on ${emailedOn(emailDefaults.last_emailed.sent_at)}. Sending again emails another copy.`
+				: undefined}
+			submit={sendEmail}
+		/>
+	{/if}
+{/if}
+
+{#if notice}
+	<Toast message={notice} tone="success" onDismiss={() => (notice = '')} />
 {/if}
 
 {#if actionError}

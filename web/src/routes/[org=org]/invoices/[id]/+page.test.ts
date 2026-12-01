@@ -115,3 +115,68 @@ describe('invoice detail status actions', () => {
 		expect((screen.getByLabelText('Amount ($)') as HTMLInputElement).value).toBe('60.00');
 	});
 });
+
+describe('invoice detail PDF and email', () => {
+	beforeEach(() => {
+		setPage({ params: { org: 'acme', id: '7' }, url: 'http://localhost/acme/invoices/7' });
+		signIn({ perms: ['invoices_read', 'invoices_write', 'payments_write'] });
+	});
+
+	it('links the PDF download', async () => {
+		mockApi({ [`GET ${BASE}`]: invoice() });
+		render(Page);
+		const link = (await screen.findByRole('link', { name: 'Download PDF' })) as HTMLAnchorElement;
+		expect(link.getAttribute('href')).toBe(`${BASE}/pdf`);
+		expect(link.hasAttribute('download')).toBe(true);
+	});
+
+	it('offers Send email on an issued invoice only', async () => {
+		mockApi({ [`GET ${BASE}`]: invoice() });
+		const { unmount } = render(Page);
+		await screen.findByText('Jane Client');
+		expect(actions().getByRole('button', { name: 'Send email' })).toBeTruthy();
+		unmount();
+
+		for (const status of ['draft', 'void']) {
+			mockApi({ [`GET ${BASE}`]: invoice({ status, number: status === 'draft' ? null : 3 }) });
+			const r = render(Page);
+			await screen.findByText('Jane Client');
+			expect(actions().queryByRole('button', { name: 'Send email' })).toBeNull();
+			r.unmount();
+		}
+	});
+
+	it('labels the Stripe retry as Resend to Stripe', async () => {
+		mockApi({ [`GET ${BASE}`]: invoice({ pay_options: ['stripe'] }) });
+		render(Page);
+		await screen.findByText('Jane Client');
+		expect(actions().getByRole('button', { name: 'Resend to Stripe' })).toBeTruthy();
+		expect(actions().queryByRole('button', { name: 'Send' })).toBeNull();
+	});
+
+	it('shows when the invoice was last emailed', async () => {
+		mockApi({
+			[`GET ${BASE}`]: invoice({ last_emailed: { to: 'jo@client.test', sent_at: '2026-12-01T09:14:00Z', sent_by_name: 'Connor' } })
+		});
+		render(Page);
+		expect(await screen.findByText(/Emailed .* to jo@client\.test by Connor/)).toBeTruthy();
+	});
+
+	it('opens the email dialog with the server defaults and sends', async () => {
+		const defaults = { to: 'jo@client.test', subject: 'Acme: invoice #3 for $100.00', message: 'Hi Jo', attachment: 'Invoice-3.pdf', last_emailed: null };
+		mockApi({
+			[`GET ${BASE}`]: invoice(),
+			[`GET ${BASE}/email`]: defaults,
+			[`POST ${BASE}/email`]: invoice({ last_emailed: { to: 'jo@client.test', sent_at: '2026-12-01T09:14:00Z', sent_by_name: 'Connor' } })
+		});
+		render(Page);
+		await screen.findByText('Jane Client');
+		await fireEvent.click(actions().getByRole('button', { name: 'Send email' }));
+		expect(((await screen.findByLabelText('To')) as HTMLInputElement).value).toBe('jo@client.test');
+		expect(screen.getByText('Invoice-3.pdf')).toBeTruthy();
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send email' }));
+		expect(await screen.findByText('Invoice emailed')).toBeTruthy();
+		expect(apiMock).toHaveBeenCalledWith('POST', `${BASE}/email`, { to: 'jo@client.test', subject: defaults.subject, message: 'Hi Jo' });
+	});
+});
+

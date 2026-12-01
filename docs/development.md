@@ -6,6 +6,12 @@ Detailed setup, configuration and workflow reference. Start with the
 See [Interface standards](ui-standards.md) before extending the UI. It covers
 shared components, data interactions, layouts, accessibility, and portal boundaries.
 
+## Invoice PDFs and email
+
+Issuing an invoice stores its PDF ("Tax invoice" when the org is GST-registered, otherwise "Invoice"), so the client's copy never changes, even if the business profile does. It shows the amount due at issue; the live balance is on the invoice page and in the portal. Drafts render on demand and are never stored. Invoices issued before this existed get their PDF stored the first time it's opened.
+
+Staff use **Download PDF** and **Send email** on the invoice page. The dialog starts with the contact's email, a subject and a message, all editable, and attaches the stored PDF. Replies go to the org's email; clients with a portal login also get a link to the invoice. Each send is recorded, and the page shows the last one. Draft and void invoices can't be emailed, and SMTP must be configured. Clients download the same PDF from the portal invoice page.
+
 ## Tenant portal
 
 Tenants invited from Members sign in by emailed link. With the property module on they get:

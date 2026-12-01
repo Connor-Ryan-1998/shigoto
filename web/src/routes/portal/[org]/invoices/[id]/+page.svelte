@@ -112,6 +112,10 @@
 		{/snippet}
 	</PageHeader>
 
+	<p class="mb-4">
+		<a class="btn btn-outline" href={`/api/v1/portal/${page.params.org}/invoices/${inv.id}/pdf`} download>Download PDF</a>
+	</p>
+
 	<div class="mb-4 flex gap-4 text-sm text-base-content/70">
 		{#if inv.issue_date}<span>Issued <DateText iso={inv.issue_date} /></span>{/if}
 		{#if inv.due_date}<span>Due <DateText iso={inv.due_date} /></span>{/if}
