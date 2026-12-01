@@ -329,8 +329,8 @@ func TestBankLineMatchLabel(t *testing.T) {
 	if match.ID != inv.ID {
 		t.Fatalf("match.id = %d, want invoice id %d", match.ID, inv.ID)
 	}
-	wantLabel := strconv.Itoa(*inv.Number)
-	if match.Label != wantLabel {
+	wantLabel := inv.PaymentReference
+	if match.Label != wantLabel || !core.IsDailyReference(wantLabel) {
 		t.Fatalf("match.label = %q, want %q", match.Label, wantLabel)
 	}
 }

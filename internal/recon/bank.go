@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -306,19 +305,16 @@ func MatchFor(ctx context.Context, q core.Querier, orgID int64, l BankLine) (*Ba
 		}
 
 		var invoiceID int64
-		var number *int32
+		var number *int
+		var paymentRef string
 		err = q.QueryRow(ctx, `
-			SELECT i.id, i.number FROM payments p
+			SELECT i.id, i.number, i.payment_reference FROM payments p
 			JOIN invoices i ON i.org_id = p.org_id AND i.id = p.invoice_id
 			WHERE p.org_id = $1 AND p.bank_line_id = $2`,
 			orgID, l.ID,
-		).Scan(&invoiceID, &number)
+		).Scan(&invoiceID, &number, &paymentRef)
 		if err == nil {
-			label := ""
-			if number != nil {
-				label = strconv.Itoa(int(*number))
-			}
-			return &BankLineMatch{Kind: "invoice", ID: invoiceID, Label: label}, nil
+			return &BankLineMatch{Kind: "invoice", ID: invoiceID, Label: core.InvoiceLabel(number, paymentRef)}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
