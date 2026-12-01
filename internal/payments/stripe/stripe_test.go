@@ -515,3 +515,13 @@ func TestMarkUncollectibleHitsEndpoint(t *testing.T) {
 		t.Fatalf("request = %s %s, want POST /v1/invoices/in_1/mark_uncollectible", gotMethod, gotPath)
 	}
 }
+
+func TestInvoiceNumberField(t *testing.T) {
+	n := 3
+	if got := invoiceNumber(core.Invoice{Number: &n, PaymentReference: "INV-20261201-01"}); got != "INV-20261201-01" {
+		t.Errorf("daily invoiceNumber = %q, want INV-20261201-01", got)
+	}
+	if got := invoiceNumber(core.Invoice{Number: &n, PaymentReference: "INV-7KQ2M4XP"}); got != "3" {
+		t.Errorf("legacy invoiceNumber = %q, want 3", got)
+	}
+}

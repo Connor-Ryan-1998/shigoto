@@ -303,14 +303,19 @@ func (s *Stripe) PayoutTransactions(ctx context.Context, payoutRef string) ([]pa
 	return out, nil
 }
 
-// invoiceNumber renders inv's shigoto number for the "Invoice No." custom
-// field. IssueInvoice always assigns a number before SendInvoice is called,
-// so a nil Number here would be a caller bug, not a normal case.
+// invoiceNumber renders inv's shigoto ID for the "Invoice No." custom
+// field: its daily ID, or the bare number for an invoice issued before
+// daily IDs. IssueInvoice always assigns both before SendInvoice is
+// called, so a nil Number here would be a caller bug, not a normal case.
 func invoiceNumber(inv core.Invoice) string {
-	if inv.Number == nil {
+	switch {
+	case inv.Number == nil:
 		return ""
+	case core.IsDailyReference(inv.PaymentReference):
+		return inv.PaymentReference
+	default:
+		return strconv.Itoa(*inv.Number)
 	}
-	return strconv.Itoa(*inv.Number)
 }
 
 // VoidInvoice voids the Stripe invoice referenced by ref.

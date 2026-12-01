@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"strconv"
 	"sync"
 	"testing"
 
@@ -45,7 +44,7 @@ func TestIssueStoresPDF(t *testing.T) {
 		t.Fatalf("stored file = %+v, %v", f, err)
 	}
 	first, name, fileID, err := svc.PDF(e.Ctx, org.ID, id)
-	if err != nil || fileID == nil || *fileID != *inv.PDFFileID || name != "Invoice-"+strconv.Itoa(*inv.Number)+".pdf" {
+	if err != nil || fileID == nil || *fileID != *inv.PDFFileID || name != inv.PaymentReference+".pdf" || !core.IsDailyReference(inv.PaymentReference) {
 		t.Fatalf("PDF = name %q file %v, %v", name, fileID, err)
 	}
 

@@ -247,3 +247,31 @@ func TestInvoiceJSONExternalRef(t *testing.T) {
 		t.Errorf("imported external_ref = %q, want import:ACC-SINV-1", got)
 	}
 }
+
+func TestInvoiceJSONNumberLabel(t *testing.T) {
+	e := testkit.New(t)
+	pool, ctx := e.Pool, e.Ctx
+	org := e.Org("acme")
+	contactID := e.Contact(org, testkit.Kind("client"), testkit.Name("Client")).ID
+	svc := e.BillingService()
+
+	label := func(id int64) (string, core.Invoice) {
+		t.Helper()
+		inv, err := core.GetInvoice(ctx, pool, org.ID, id)
+		if err != nil {
+			t.Fatalf("GetInvoice: %v", err)
+		}
+		resp, err := svc.InvoiceJSON(ctx, pool, inv)
+		if err != nil {
+			t.Fatalf("InvoiceJSON: %v", err)
+		}
+		return resp.NumberLabel, inv
+	}
+	if got, _ := label(e.Invoice(org, contactID, testkit.Amount(1000)).ID); got != "" {
+		t.Errorf("draft number_label = %q, want empty", got)
+	}
+	issuedID := e.Invoice(org, contactID, testkit.Amount(1000), testkit.Issued(time.Now())).ID
+	if got, inv := label(issuedID); got != inv.PaymentReference || !core.IsDailyReference(got) {
+		t.Errorf("issued number_label = %q, want its daily ref %q", got, inv.PaymentReference)
+	}
+}

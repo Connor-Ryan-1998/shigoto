@@ -27,10 +27,13 @@ type LineResponse struct {
 // org-internal/provider-internal fields (OrgID, ProviderRef, ProviderURL)
 // left out.
 type InvoiceResponse struct {
-	ID               int64          `json:"id"`
-	ContactID        int64          `json:"contact_id"`
-	ContactName      string         `json:"contact_name"`
-	Number           *int           `json:"number"`
+	ID          int64  `json:"id"`
+	ContactID   int64  `json:"contact_id"`
+	ContactName string `json:"contact_name"`
+	Number      *int   `json:"number"`
+	// NumberLabel is what the invoice is called on screen (InvoiceLabel);
+	// "" for a draft.
+	NumberLabel      string         `json:"number_label"`
 	Source           string         `json:"source"`
 	Status           string         `json:"status"`
 	WrittenOff       bool           `json:"written_off"`
@@ -91,7 +94,7 @@ func (s *Service) InvoiceJSON(ctx context.Context, q core.Querier, inv core.Invo
 	}
 
 	resp := InvoiceResponse{
-		ID: inv.ID, ContactID: inv.ContactID, ContactName: contact.Name, Number: inv.Number, Source: inv.Source, Status: inv.Status, WrittenOff: inv.WrittenOff,
+		ID: inv.ID, ContactID: inv.ContactID, ContactName: contact.Name, Number: inv.Number, NumberLabel: InvoiceLabel(inv), Source: inv.Source, Status: inv.Status, WrittenOff: inv.WrittenOff,
 		Currency: inv.Currency, Subtotal: int64(inv.Subtotal), GSTTotal: int64(inv.GSTTotal), Total: int64(inv.Total),
 		AmountPaid: paid, Outstanding: outstanding,
 		PaymentReference: inv.PaymentReference, ExternalRef: inv.ExternalRef, PayOptions: InvoicePayOptions(inv, opts), Lines: make([]LineResponse, len(inv.Lines)),

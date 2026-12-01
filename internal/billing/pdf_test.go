@@ -103,3 +103,32 @@ func TestWriteInvoicePDFUnicode(t *testing.T) {
 		t.Errorf("InvoiceLabel = %q, want #3", got)
 	}
 }
+
+func TestInvoicePDFDailyID(t *testing.T) {
+	in := sampleInvoicePDFInput()
+	in.Invoice.PaymentReference = "INV-20261201-01"
+	m := BuildInvoiceModel(in)
+	text := m.Text()
+	assertContains(t, text, "Tax invoice INV-20261201-01", "Use reference INV-20261201-01")
+	assertMissing(t, text, "#3")
+	for _, line := range m.Meta {
+		if strings.HasPrefix(line, "Reference") {
+			t.Errorf("meta has %q; the heading already names the reference", line)
+		}
+	}
+}
+
+func TestPDFName(t *testing.T) {
+	in := sampleInvoicePDFInput()
+	if got := PDFName(in.Invoice); got != "Invoice-3.pdf" {
+		t.Errorf("legacy PDFName = %q, want Invoice-3.pdf", got)
+	}
+	in.Invoice.PaymentReference = "INV-20261201-01"
+	if got := PDFName(in.Invoice); got != "INV-20261201-01.pdf" {
+		t.Errorf("daily PDFName = %q, want INV-20261201-01.pdf", got)
+	}
+	in.Invoice.Number = nil
+	if got := PDFName(in.Invoice); got != "Invoice (draft).pdf" {
+		t.Errorf("draft PDFName = %q, want Invoice (draft).pdf", got)
+	}
+}

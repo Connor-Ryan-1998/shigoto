@@ -86,13 +86,16 @@ func TestInvoiceEmailDefaults(t *testing.T) {
 	}
 	var d emailDefaults
 	rr.JSON(&d)
-	n := *f.inv.Number
-	if d.To != "client@acme.test" || d.Subject != fmt.Sprintf("acme org: invoice #%d for $100.00", n) ||
-		d.Attachment != fmt.Sprintf("Invoice-%d.pdf", n) || d.LastEmailed != nil {
+	ref := f.inv.PaymentReference
+	if !core.IsDailyReference(ref) {
+		t.Fatalf("issued ref %q is not a daily ID", ref)
+	}
+	if d.To != "client@acme.test" || d.Subject != fmt.Sprintf("acme org: invoice %s for $100.00", ref) ||
+		d.Attachment != ref+".pdf" || d.LastEmailed != nil {
 		t.Fatalf("defaults = %+v", d)
 	}
 	due := f.inv.DueDate.Format("2 January 2006")
-	want := fmt.Sprintf("Hi Acme Client,\n\nPlease find attached invoice #%d for $100.00, due %s.\n\nThanks for your business.", n, due)
+	want := fmt.Sprintf("Hi Acme Client,\n\nPlease find attached invoice %s for $100.00, due %s.\n\nThanks for your business.", ref, due)
 	if d.Message != want {
 		t.Fatalf("message = %q, want %q", d.Message, want)
 	}
@@ -129,7 +132,7 @@ func TestInvoiceEmailSends(t *testing.T) {
 	}
 	pdf := f.owner.Do(http.MethodGet, f.path("pdf"), nil)
 	if pdf.Code != http.StatusOK || string(m.Attachments[0].Data) != string(pdf.Body) ||
-		m.Attachments[0].Name != fmt.Sprintf("Invoice-%d.pdf", *f.inv.Number) {
+		m.Attachments[0].Name != f.inv.PaymentReference+".pdf" {
 		t.Fatalf("attachment %q does not match the stored PDF (GET pdf = %d)", m.Attachments[0].Name, pdf.Code)
 	}
 	link := fmt.Sprintf("https://shigoto.example/portal/acme/invoices/%d", f.inv.ID)

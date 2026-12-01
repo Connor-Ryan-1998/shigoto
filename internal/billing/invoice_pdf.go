@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -58,12 +59,18 @@ func (s *Service) readFile(ctx context.Context, q core.Querier, orgID, fileID in
 	return io.ReadAll(blob)
 }
 
-// PDFName is the download name of inv's PDF.
+// PDFName is the download name of inv's PDF: "<daily ID>.pdf", or
+// "Invoice-<number>.pdf" for an invoice issued before daily IDs.
 func PDFName(inv core.Invoice) string {
-	if inv.Number == nil {
+	label := InvoiceLabel(inv)
+	switch {
+	case label == "":
 		return "Invoice (draft).pdf"
+	case strings.HasPrefix(label, "#"):
+		return "Invoice-" + label[1:] + ".pdf"
+	default:
+		return label + ".pdf"
 	}
-	return "Invoice-" + InvoiceLabel(inv)[1:] + ".pdf"
 }
 
 // storePDF renders invoiceID's PDF, stores it and records it on the

@@ -2,7 +2,6 @@ package billing
 
 import (
 	"io"
-	"strconv"
 
 	"shigoto/internal/core"
 	"shigoto/internal/docpdf"
@@ -19,12 +18,10 @@ type PDFInput struct {
 	PayOptions []string
 }
 
-// InvoiceLabel is "#<number>", or "" for a draft with no number yet.
+// InvoiceLabel is inv's displayed name: its daily ID, "#<number>" for an
+// invoice issued before daily IDs, or "" for a draft (core.InvoiceLabel).
 func InvoiceLabel(inv core.Invoice) string {
-	if inv.Number == nil {
-		return ""
-	}
-	return "#" + strconv.Itoa(*inv.Number)
+	return core.InvoiceLabel(inv.Number, inv.PaymentReference)
 }
 
 // invoiceHeading is the PDF heading. Only a GST-registered business issues
@@ -78,7 +75,9 @@ func BuildInvoiceModel(in PDFInput) docpdf.Model {
 	if inv.DueDate != nil {
 		m.Meta = append(m.Meta, "Due "+inv.DueDate.Format("2 Jan 2006"))
 	}
-	if inv.Number != nil && inv.PaymentReference != "" {
+	// A daily ID is already the heading; only an older invoice's random
+	// reference needs its own line.
+	if inv.Number != nil && inv.PaymentReference != "" && inv.PaymentReference != InvoiceLabel(inv) {
 		m.Meta = append(m.Meta, "Reference "+inv.PaymentReference)
 	}
 
