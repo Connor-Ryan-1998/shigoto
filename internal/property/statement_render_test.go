@@ -143,12 +143,3 @@ func TestStatementFilename(t *testing.T) {
 		t.Fatalf("filename = %q", got)
 	}
 }
-
-func TestBaseLetter(t *testing.T) {
-	if got := baseLetter('ặ'); got != 'a' {
-		t.Fatalf("baseLetter('ặ') = %q, want 'a'", got)
-	}
-	if got := baseLetter('王'); got == '王' {
-		t.Fatalf("baseLetter('王') returned the missing glyph")
-	}
-}

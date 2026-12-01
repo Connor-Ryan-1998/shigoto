@@ -4,14 +4,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"shigoto/internal/docpdf"
 	"strings"
 	"time"
 
 	"github.com/signintech/gopdf"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
-
-	"shigoto/internal/property"
 )
 
 // ConsentText is the exact consent wording shown to, and recorded for, a
@@ -78,7 +77,7 @@ func WriteCertificatePDF(w io.Writer, c CertificateData, loc *time.Location) err
 	)
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
-	opt := gopdf.TtfOption{OnGlyphNotFoundSubstitute: property.BaseLetter}
+	opt := gopdf.TtfOption{OnGlyphNotFoundSubstitute: docpdf.BaseLetter}
 	if err := pdf.AddTTFFontDataWithOption("go", goregular.TTF, opt); err != nil {
 		return err
 	}

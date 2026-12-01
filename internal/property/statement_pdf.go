@@ -3,13 +3,13 @@ package property
 import (
 	"fmt"
 	"io"
+	"shigoto/internal/docpdf"
 	"strings"
 	"time"
 
 	"github.com/signintech/gopdf"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
-	"golang.org/x/text/unicode/norm"
 )
 
 // A4 portrait in points.
@@ -50,7 +50,7 @@ type statementPDF struct {
 func WriteStatementPDF(w io.Writer, s Statement, loc *time.Location) error {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
-	opt := gopdf.TtfOption{OnGlyphNotFoundSubstitute: baseLetter}
+	opt := gopdf.TtfOption{OnGlyphNotFoundSubstitute: docpdf.BaseLetter}
 	if err := pdf.AddTTFFontDataWithOption("go", goregular.TTF, opt); err != nil {
 		return err
 	}
@@ -66,20 +66,6 @@ func WriteStatementPDF(w io.Writer, s Statement, loc *time.Location) error {
 		return r.err
 	}
 	return pdf.Write(w)
-}
-
-// BaseLetter is baseLetter, exported for other PDF writers using the same
-// embedded fonts.
-func BaseLetter(r rune) rune { return baseLetter(r) }
-
-// baseLetter replaces a glyph the embedded Go fonts lack with its
-// unaccented base letter (ặ -> a), so names stay readable; anything with no
-// base letter falls back to gopdf's default substitute.
-func baseLetter(r rune) rune {
-	if d := []rune(norm.NFD.String(string(r))); len(d) > 0 && d[0] != r {
-		return d[0]
-	}
-	return gopdf.DefaultOnGlyphNotFoundSubstitute(r)
 }
 
 func (r *statementPDF) render() {

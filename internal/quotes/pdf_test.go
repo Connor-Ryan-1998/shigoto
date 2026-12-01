@@ -36,7 +36,7 @@ func samplePDFInput() PDFInput {
 
 func TestQuotePDFContent(t *testing.T) {
 	in := samplePDFInput()
-	text := buildPDFModel(in).text()
+	text := buildPDFModel(in).Text()
 	for _, want := range []string{
 		"Quote Q-0007-R2", "Switchboard upgrade", "Acme Electrical", "ABN 51 824 753 556", "1 Main St", "Brisbane QLD 4000",
 		"07 3000 1234", "hi@acme.test", "QBCC 1234567", "Electrical 98765",
@@ -58,7 +58,7 @@ func TestQuotePDFNoProfile(t *testing.T) {
 	in.Org = core.OrgSettings{Name: "Acme"}
 	in.Quote.GSTTotal, in.Quote.Total = 0, 48000
 	in.Quote.Lines = in.Quote.Lines[:1]
-	text := buildPDFModel(in).text()
+	text := buildPDFModel(in).Text()
 	for _, unwanted := range []string{"ABN", "GST $", "Materials"} {
 		if strings.Contains(text, unwanted) {
 			t.Errorf("text has %q:\n%s", unwanted, text)
