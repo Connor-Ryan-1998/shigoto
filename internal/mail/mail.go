@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -29,6 +30,16 @@ const sendTimeout = 15 * time.Second
 // stripped) before being placed in headers.
 type Message struct {
 	To, Subject, Text, HTML string
+	// ReplyTo, when set, is sent as the Reply-To header (sanitised like To).
+	ReplyTo string
+	// Attachments are sent after the body in a multipart/mixed message.
+	Attachments []Attachment
+}
+
+// Attachment is a file sent with a Message.
+type Attachment struct {
+	Name, MIME string
+	Data       []byte
 }
 
 // Mailer sends Messages via Send. New returns nil when SMTP isn't
@@ -90,44 +101,41 @@ func messageID(from string) (string, error) {
 	return "<" + hex.EncodeToString(b[:]) + "@" + domain + ">", nil
 }
 
-// buildMessage renders msg as a multipart/alternative message with CRLF
-// line endings throughout.
+// buildMessage renders msg as a multipart/alternative message, wrapped in
+// multipart/mixed when it has attachments, with CRLF line endings
+// throughout.
 func buildMessage(from string, msg Message) ([]byte, error) {
 	to := sanitizeHeader(msg.To)
 	// mime.QEncoding.Encode returns its input unchanged when it's already a
 	// valid ASCII string, so a plain-ASCII subject is left untouched.
 	subject := mime.QEncoding.Encode("utf-8", sanitizeHeader(msg.Subject))
 
-	var parts bytes.Buffer
-	mw := multipart.NewWriter(&parts)
-	boundary := mw.Boundary()
-
-	textHeader := textproto.MIMEHeader{
-		"Content-Type":              {"text/plain; charset=utf-8"},
-		"Content-Transfer-Encoding": {"quoted-printable"},
-	}
-	textPart, err := mw.CreatePart(textHeader)
+	alternative, altBoundary, err := buildAlternative(msg)
 	if err != nil {
-		return nil, fmt.Errorf("mail: text part: %w", err)
+		return nil, err
 	}
-	if err := writeQuotedPrintable(textPart, msg.Text); err != nil {
-		return nil, fmt.Errorf("mail: writing text part: %w", err)
-	}
-
-	htmlHeader := textproto.MIMEHeader{
-		"Content-Type":              {"text/html; charset=utf-8"},
-		"Content-Transfer-Encoding": {"quoted-printable"},
-	}
-	htmlPart, err := mw.CreatePart(htmlHeader)
-	if err != nil {
-		return nil, fmt.Errorf("mail: html part: %w", err)
-	}
-	if err := writeQuotedPrintable(htmlPart, msg.HTML); err != nil {
-		return nil, fmt.Errorf("mail: writing html part: %w", err)
-	}
-
-	if err := mw.Close(); err != nil {
-		return nil, fmt.Errorf("mail: closing multipart writer: %w", err)
+	contentType := "multipart/alternative; boundary=\"" + altBoundary + "\""
+	body := alternative
+	if len(msg.Attachments) > 0 {
+		var mixed bytes.Buffer
+		mw := multipart.NewWriter(&mixed)
+		altPart, err := mw.CreatePart(textproto.MIMEHeader{"Content-Type": {contentType}})
+		if err != nil {
+			return nil, fmt.Errorf("mail: body part: %w", err)
+		}
+		if _, err := altPart.Write(alternative); err != nil {
+			return nil, fmt.Errorf("mail: writing body part: %w", err)
+		}
+		for _, a := range msg.Attachments {
+			if err := writeAttachment(mw, a); err != nil {
+				return nil, err
+			}
+		}
+		if err := mw.Close(); err != nil {
+			return nil, fmt.Errorf("mail: closing multipart writer: %w", err)
+		}
+		contentType = "multipart/mixed; boundary=\"" + mw.Boundary() + "\""
+		body = mixed.Bytes()
 	}
 
 	msgID, err := messageID(from)
@@ -138,14 +146,84 @@ func buildMessage(from string, msg Message) ([]byte, error) {
 	var raw bytes.Buffer
 	raw.WriteString("From: " + from + "\r\n")
 	raw.WriteString("To: " + to + "\r\n")
+	if replyTo := sanitizeHeader(msg.ReplyTo); replyTo != "" {
+		raw.WriteString("Reply-To: " + replyTo + "\r\n")
+	}
 	raw.WriteString("Subject: " + subject + "\r\n")
 	raw.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
 	raw.WriteString("Message-ID: " + msgID + "\r\n")
 	raw.WriteString("MIME-Version: 1.0\r\n")
-	raw.WriteString("Content-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n")
+	raw.WriteString("Content-Type: " + contentType + "\r\n")
 	raw.WriteString("\r\n")
-	raw.Write(parts.Bytes())
+	raw.Write(body)
 	return raw.Bytes(), nil
+}
+
+// writeAttachment writes a as a base64 attachment part of mw, with lines
+// of 76 characters. The filename is sanitised and RFC 2231-encoded when
+// it isn't plain ASCII.
+func writeAttachment(mw *multipart.Writer, a Attachment) error {
+	ct := a.MIME
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	h := textproto.MIMEHeader{
+		"Content-Type":              {sanitizeHeader(ct)},
+		"Content-Transfer-Encoding": {"base64"},
+		"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": sanitizeHeader(a.Name)})},
+	}
+	part, err := mw.CreatePart(h)
+	if err != nil {
+		return fmt.Errorf("mail: attachment part: %w", err)
+	}
+	enc := base64.StdEncoding.EncodeToString(a.Data)
+	for len(enc) > 76 {
+		if _, err := io.WriteString(part, enc[:76]+"\r\n"); err != nil {
+			return fmt.Errorf("mail: writing attachment: %w", err)
+		}
+		enc = enc[76:]
+	}
+	if _, err := io.WriteString(part, enc+"\r\n"); err != nil {
+		return fmt.Errorf("mail: writing attachment: %w", err)
+	}
+	return nil
+}
+
+// buildAlternative renders msg's text and HTML as multipart/alternative
+// parts, returning the parts and their boundary.
+func buildAlternative(msg Message) ([]byte, string, error) {
+	var parts bytes.Buffer
+	mw := multipart.NewWriter(&parts)
+	boundary := mw.Boundary()
+
+	textHeader := textproto.MIMEHeader{
+		"Content-Type":              {"text/plain; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	}
+	textPart, err := mw.CreatePart(textHeader)
+	if err != nil {
+		return nil, "", fmt.Errorf("mail: text part: %w", err)
+	}
+	if err := writeQuotedPrintable(textPart, msg.Text); err != nil {
+		return nil, "", fmt.Errorf("mail: writing text part: %w", err)
+	}
+
+	htmlHeader := textproto.MIMEHeader{
+		"Content-Type":              {"text/html; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	}
+	htmlPart, err := mw.CreatePart(htmlHeader)
+	if err != nil {
+		return nil, "", fmt.Errorf("mail: html part: %w", err)
+	}
+	if err := writeQuotedPrintable(htmlPart, msg.HTML); err != nil {
+		return nil, "", fmt.Errorf("mail: writing html part: %w", err)
+	}
+
+	if err := mw.Close(); err != nil {
+		return nil, "", fmt.Errorf("mail: closing multipart writer: %w", err)
+	}
+	return parts.Bytes(), boundary, nil
 }
 
 // send delivers msg over SMTP within a 15-second deadline, honouring cfg's
