@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, ApiError } from '../../../../lib/api';
+	import { session } from '../../../../lib/session.svelte';
 	import { date } from '../../../../lib/format';
 	import PageHeader from '../../../../lib/components/PageHeader.svelte';
 	import Button from '../../../../lib/components/Button.svelte';
@@ -91,10 +92,20 @@
 	let refreshing = $state(false);
 	let emailDialogOpen = $state(false);
 	let emailDefaults = $state<EmailDefaults | null>(null);
+	// emailFor is the invoice the open dialog belongs to; the send always
+	// targets it, never whichever invoice the route shows by then.
+	let emailFor = $state<{ org: string; id: string } | null>(null);
 	let notice = $state('');
 
-	// Draft and void invoices are never emailed (the server refuses too).
-	const canEmail = $derived(invoice !== null && invoice.status !== 'draft' && invoice.status !== 'void');
+	// Draft and void invoices are never emailed, and only people who can
+	// change invoices may send one (the server enforces both too).
+	const canEmail = $derived(
+		invoice !== null &&
+			invoice.status !== 'draft' &&
+			invoice.status !== 'void' &&
+			session.currentOrg?.slug === page.params.org &&
+			(session.currentOrg?.perms.includes('invoices_write') ?? false)
+	);
 
 	const sentAtFormat = new Intl.DateTimeFormat('en-AU', {
 		day: 'numeric',
@@ -153,6 +164,10 @@
 	// component.
 	$effect(() => {
 		page.params.id;
+		// A dialog opened for the previous invoice never carries over.
+		emailDialogOpen = false;
+		emailDefaults = null;
+		emailFor = null;
 		load();
 	});
 
@@ -200,9 +215,13 @@
 		if (actionBusy) return;
 		actionBusy = true;
 		actionError = '';
+		const target = { org: page.params.org ?? '', id: page.params.id ?? '' };
 		try {
-			const org = page.params.org;
-			emailDefaults = await api<EmailDefaults>('GET', `/api/v1/orgs/${org}/invoices/${page.params.id}/email`);
+			const defaults = await api<EmailDefaults>('GET', `/api/v1/orgs/${target.org}/invoices/${target.id}/email`);
+			// The route moved to another invoice while this loaded: drop it.
+			if (page.params.org !== target.org || page.params.id !== target.id) return;
+			emailDefaults = defaults;
+			emailFor = target;
 			emailDialogOpen = true;
 		} catch (e) {
 			actionError = e instanceof ApiError ? e.message : 'Something went wrong.';
@@ -211,10 +230,14 @@
 		}
 	}
 
+	// Once the server accepts the send it is done: a failed refresh
+	// afterwards is reported on the page, never as a send failure that
+	// would invite sending again.
 	async function sendEmail(draft: EmailDraft) {
-		const org = page.params.org;
-		invoice = await api<InvoiceDetail>('POST', `/api/v1/orgs/${org}/invoices/${page.params.id}/email`, draft);
+		if (!emailFor) throw new Error('This email is no longer for the invoice shown.');
+		await api('POST', `/api/v1/orgs/${emailFor.org}/invoices/${emailFor.id}/email`, draft);
 		notice = 'Invoice emailed';
+		void load({ background: true });
 	}
 
 	function voidInvoice() {

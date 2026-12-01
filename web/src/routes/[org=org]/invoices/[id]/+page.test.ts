@@ -1,6 +1,8 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
-import { apiMock, mockApi } from '../../../../lib/test/mock-api';
+import { apiError, apiMock, deferred, mockApi } from '../../../../lib/test/mock-api';
+import { page } from '../../../../lib/test/app.svelte';
+import { flushSync } from 'svelte';
 import { setPage } from '../../../../lib/test/app.svelte';
 import { signIn } from '../../../../lib/test/session';
 
@@ -178,5 +180,49 @@ describe('invoice detail PDF and email', () => {
 		expect(await screen.findByText('Invoice emailed')).toBeTruthy();
 		expect(apiMock).toHaveBeenCalledWith('POST', `${BASE}/email`, { to: 'jo@client.test', subject: defaults.subject, message: 'Hi Jo' });
 	});
-});
 
+	it('treats a send as done even when the refresh afterwards fails', async () => {
+		let gets = 0;
+		mockApi({
+			[`GET ${BASE}`]: () => (gets++ === 0 ? invoice() : apiError(500, 'internal error')),
+			[`GET ${BASE}/email`]: { to: 'jo@client.test', subject: 's', message: 'm', attachment: 'Invoice-3.pdf', last_emailed: null },
+			[`POST ${BASE}/email`]: { id: 7 }
+		});
+		render(Page);
+		await screen.findByText('Jane Client');
+		await fireEvent.click(actions().getByRole('button', { name: 'Send email' }));
+		await screen.findByLabelText('To');
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send email' }));
+		expect(await screen.findByText('Invoice emailed')).toBeTruthy();
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(apiMock.mock.calls.filter((c) => c[0] === 'POST')).toHaveLength(1);
+	});
+
+	it('never opens one invoice\'s email defaults on another invoice', async () => {
+		const slow = deferred();
+		mockApi({
+			[`GET ${BASE}`]: invoice(),
+			[`GET ${BASE}/email`]: slow.promise,
+			['GET /api/v1/orgs/acme/invoices/8']: invoice({ id: 8, contact_name: 'Other Client' })
+		});
+		render(Page);
+		await screen.findByText('Jane Client');
+		await fireEvent.click(actions().getByRole('button', { name: 'Send email' }));
+		page.params = { org: 'acme', id: '8' };
+		flushSync();
+		await screen.findByText('Other Client');
+		slow.resolve({ to: 'jane@client.test', subject: 's', message: 'm', attachment: 'Invoice-3.pdf', last_emailed: null });
+		await new Promise((r) => setTimeout(r, 20));
+		flushSync();
+		expect(screen.queryByDisplayValue('jane@client.test')).toBeNull();
+	});
+
+	it('hides Send email from users who can only read invoices', async () => {
+		signIn({ role: 'bookkeeper', perms: ['invoices_read'] });
+		mockApi({ [`GET ${BASE}`]: invoice() });
+		render(Page);
+		await screen.findByText('Jane Client');
+		expect(actions().queryByRole('button', { name: 'Send email' })).toBeNull();
+		expect(screen.getByRole('link', { name: 'Download PDF' })).toBeTruthy();
+	});
+});

@@ -124,3 +124,21 @@ func TestLastSentScopedByOrg(t *testing.T) {
 		t.Fatalf("LastSent(other subject type) = %+v; want nil", last)
 	}
 }
+
+// TestSendLogsAfterRequestCancelled: once the mail server has accepted the
+// message, a cancelled request must not lose the log row or report a
+// failure, or staff would send it again.
+func TestSendLogsAfterRequestCancelled(t *testing.T) {
+	e, org, u := setup(t)
+	ctx, cancel := context.WithCancel(e.Ctx)
+	m := &mail.Mailer{From: "shigoto@example.com", Send: func(context.Context, mail.Message) error {
+		cancel() // the client disconnects just as the server accepts
+		return nil
+	}}
+	if err := outbound.Send(ctx, e.Pool, m, request(org, u)); err != nil {
+		t.Fatalf("Send after delivery = %v, want nil", err)
+	}
+	if n := e.Count("email_log", "org_id = $1", org.ID); n != 1 {
+		t.Fatalf("email_log rows = %d, want 1", n)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
@@ -22,12 +23,15 @@ import (
 const (
 	maxSubject = 200
 	maxMessage = 5000
+	// logTimeout bounds recording a send once the mail server accepted it.
+	logTimeout = 10 * time.Second
 )
 
 // ErrNotConfigured means SMTP isn't set up, so nothing can be sent.
 var ErrNotConfigured error = &core.PublicError{Err: core.ErrInvalidInput, Msg: "email is not configured"}
 
 // ErrSendFailed means the mail server refused or couldn't take the message.
+// Once the server accepts it, Send no longer fails.
 var ErrSendFailed = errors.New("outbound: email could not be sent")
 
 // Request is one email to send. FileID, when set, is the stored file the
@@ -81,7 +85,8 @@ func Validate(to, subject, message string) error {
 // Send validates r, renders it in the org's branded layout with Reply-To
 // set to the org's email, sends it with m and logs it. A nil m returns
 // ErrNotConfigured; a mail server failure returns ErrSendFailed. Nothing
-// is logged unless the send succeeded.
+// is logged unless the send succeeded; a failure to log after delivery is
+// reported to the server log only.
 func Send(ctx context.Context, q core.Querier, m *shigotomail.Mailer, r Request) error {
 	if err := Validate(r.To, r.Subject, r.Message); err != nil {
 		return err
@@ -113,9 +118,16 @@ func Send(ctx context.Context, q core.Querier, m *shigotomail.Mailer, r Request)
 	if err := m.Send(ctx, msg); err != nil {
 		return fmt.Errorf("%w: %w", ErrSendFailed, err)
 	}
-	_, err = q.Exec(ctx, `INSERT INTO email_log (org_id, subject_type, subject_id, recipient, subject, sent_by, file_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`, r.OrgID, r.SubjectType, r.SubjectID, to, subject, r.SentBy, r.FileID)
-	return err
+	// The client has the email now. Record it even if the request was
+	// cancelled meanwhile, and never report a failure from here on: an
+	// error would invite staff to send it again.
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logTimeout)
+	defer cancel()
+	if _, err := q.Exec(lctx, `INSERT INTO email_log (org_id, subject_type, subject_id, recipient, subject, sent_by, file_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`, r.OrgID, r.SubjectType, r.SubjectID, to, subject, r.SentBy, r.FileID); err != nil {
+		slog.Error("logging a sent email failed", "org_id", r.OrgID, "subject_type", r.SubjectType, "subject_id", r.SubjectID, "error", err)
+	}
+	return nil
 }
 
 // paragraphs splits a staff message on blank lines, keeping single line

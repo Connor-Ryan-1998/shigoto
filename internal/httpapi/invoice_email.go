@@ -179,10 +179,28 @@ func emailInvoice(w http.ResponseWriter, r *http.Request, d Deps) {
 		writeCoreError(w, err)
 		return
 	}
-	inv, err = core.GetInvoice(ctx, d.Pool, inv.OrgID, inv.ID)
+	// The email has gone. A failed re-read now must not look like a failed
+	// send, so it answers 200 with just the id and the page refreshes.
+	resp, err := staffInvoiceDetail(r, d, inv.OrgID, inv.ID)
 	if err != nil {
-		writeCoreError(w, err)
+		slog.Error("reloading an emailed invoice failed", "invoice_id", inv.ID, "error", err)
+		writeJSON(w, http.StatusOK, map[string]int64{"id": inv.ID})
 		return
 	}
-	writeStaffInvoiceDetail(w, r, d, inv)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// staffInvoiceDetail is invoiceID's staff detail view, including when it
+// was last emailed.
+func staffInvoiceDetail(r *http.Request, d Deps, orgID, invoiceID int64) (billing.InvoiceDetailResponse, error) {
+	inv, err := core.GetInvoice(r.Context(), d.Pool, orgID, invoiceID)
+	if err != nil {
+		return billing.InvoiceDetailResponse{}, err
+	}
+	resp, err := d.Billing.InvoiceDetailJSON(r.Context(), d.Pool, inv)
+	if err != nil {
+		return billing.InvoiceDetailResponse{}, err
+	}
+	resp.LastEmailed, err = outbound.LastSent(r.Context(), d.Pool, orgID, "invoice", inv.ID)
+	return resp, err
 }
