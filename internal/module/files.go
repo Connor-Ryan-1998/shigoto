@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -204,4 +205,13 @@ func ServePDFInline(w http.ResponseWriter, r *http.Request, store storage.Store,
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 	w.Header().Set("Content-Disposition", `inline; filename="`+SanitizeFilename(f.OriginalName)+`"`)
 	http.ServeContent(w, r, "", f.CreatedAt, blob)
+}
+
+// WritePDF writes pdf as a download named name.
+func WritePDF(w http.ResponseWriter, name string, pdf []byte) {
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdf)
 }

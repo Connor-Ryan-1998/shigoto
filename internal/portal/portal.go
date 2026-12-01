@@ -108,17 +108,28 @@ type InvoiceDetail struct {
 	PayID       string `json:"payid,omitempty"`
 }
 
+// OwnInvoice returns invoiceID if contactID may see it in the portal: an
+// invoice addressed to a different contact, a cross-org id, or a
+// draft/void invoice all return core.ErrNotFound.
+func OwnInvoice(ctx context.Context, q core.Querier, orgID, contactID, invoiceID int64) (core.Invoice, error) {
+	inv, err := core.GetInvoice(ctx, q, orgID, invoiceID)
+	if err != nil {
+		return core.Invoice{}, err
+	}
+	if inv.ContactID != contactID || inv.Status == "draft" || inv.Status == "void" {
+		return core.Invoice{}, core.ErrNotFound
+	}
+	return inv, nil
+}
+
 // GetInvoiceDetail returns invoiceID's portal detail view, scoped to orgID
 // and contactID: an invoice addressed to a different contact, a cross-org
 // id, or a draft/void invoice all return core.ErrNotFound - the caller maps
 // that to a 404, the same response whichever reason applies.
 func GetInvoiceDetail(ctx context.Context, q core.Querier, bill *billing.Service, orgID, contactID, invoiceID int64) (InvoiceDetail, error) {
-	inv, err := core.GetInvoice(ctx, q, orgID, invoiceID)
+	inv, err := OwnInvoice(ctx, q, orgID, contactID, invoiceID)
 	if err != nil {
 		return InvoiceDetail{}, err
-	}
-	if inv.ContactID != contactID || inv.Status == "draft" || inv.Status == "void" {
-		return InvoiceDetail{}, core.ErrNotFound
 	}
 
 	resp, err := bill.InvoiceDetailJSON(ctx, q, inv)

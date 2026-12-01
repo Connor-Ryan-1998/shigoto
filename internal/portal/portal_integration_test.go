@@ -215,6 +215,10 @@ func TestPortalHidesVoid(t *testing.T) {
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("void invoice detail status = %d, want 404, body %s", rr.Code, rr.Body)
 	}
+	rr = s.Do(http.MethodGet, "/api/v1/portal/acme/invoices/"+strconv.FormatInt(voidID, 10)+"/pdf", nil)
+	if rr.Code != http.StatusNotFound || strings.TrimSpace(string(rr.Body)) != `{"error":"not found"}` {
+		t.Errorf("void invoice PDF = %d %s, want 404 not found", rr.Code, rr.Body)
+	}
 }
 
 func TestMagicLinkSingleUseAndExpiry(t *testing.T) {

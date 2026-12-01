@@ -28,6 +28,9 @@ func RegisterRoutes(mux *http.ServeMux, d module.Deps) {
 	mux.Handle("GET /api/v1/portal/{org}/invoices/{id}", d.Auth.RequirePortal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		getInvoice(w, r, d)
 	})))
+	mux.Handle("GET /api/v1/portal/{org}/invoices/{id}/pdf", d.Auth.RequirePortal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		getInvoicePDF(w, r, d)
+	})))
 	mux.Handle("GET /api/v1/portal/{org}/leases", d.Auth.RequirePortal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		listLeases(w, r, d)
 	})))
@@ -83,6 +86,27 @@ func getInvoice(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		return
 	}
 	module.WriteJSON(w, http.StatusOK, detail)
+}
+
+// getInvoicePDF serves the caller's own issued invoice's stored PDF.
+func getInvoicePDF(w http.ResponseWriter, r *http.Request, d module.Deps) {
+	id, ok := module.PathID(r)
+	p := auth.From(r.Context())
+	if !ok || p.ContactID == nil {
+		module.WriteError(w, http.StatusNotFound, "not found")
+		return
+	}
+	inv, err := OwnInvoice(r.Context(), d.Pool, p.OrgID, *p.ContactID, id)
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	pdf, name, _, err := d.Billing.PDF(r.Context(), inv.OrgID, inv.ID)
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	module.WritePDF(w, name, pdf)
 }
 
 func listLeases(w http.ResponseWriter, r *http.Request, d module.Deps) {

@@ -64,6 +64,37 @@ cases:
     request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_a_draft}"}
     expect: {status: 404, body: {error: not found}, exact: true}
 
+  # Invoice PDFs: the same isolation as the detail route.
+  - name: tenant downloads their own invoice PDF
+    as: tenant_a
+    request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_a}/pdf"}
+    expect:
+      status: 200
+      headers: {Content-Type: application/pdf, X-Content-Type-Options: nosniff}
+
+  - name: tenant cannot download a neighbour's invoice PDF
+    as: tenant_a
+    request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_b}/pdf"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [files, invoices]
+
+  - name: tenant cannot download another org's invoice PDF through their org
+    as: tenant_a
+    request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_other}/pdf"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [files, invoices]
+
+  - name: tenant cannot download their own draft invoice PDF
+    as: tenant_a
+    request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_a_draft}/pdf"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [files]
+
+  - name: staff cannot use the portal invoice PDF route
+    as: owner
+    request: {method: GET, path: "/api/v1/portal/acme/invoices/{inv_a}/pdf"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
   # Leases: tenants only, and only their own.
   - name: tenant lists only their own lease
     as: tenant_a

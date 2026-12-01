@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"mime"
 	"net/http"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 	"shigoto/internal/core"
 	"shigoto/internal/docpdf"
 	"shigoto/internal/mail"
+	"shigoto/internal/module"
 	"shigoto/internal/outbound"
 )
 
@@ -82,11 +82,7 @@ func WriteInvoicePDF(w http.ResponseWriter, r *http.Request, bill *billing.Servi
 		writeCoreError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(pdf)
+	module.WritePDF(w, name, pdf)
 }
 
 // invoiceEmailDefaults handles GET .../invoices/{id}/email.
