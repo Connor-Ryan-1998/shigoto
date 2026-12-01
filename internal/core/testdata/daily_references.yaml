@@ -1,0 +1,16 @@
+- name: first_of_day
+  day: "2026-12-01"
+  n: 1
+  want: INV-20261201-01
+- name: two_digit_limit
+  day: "2026-12-01"
+  n: 99
+  want: INV-20261201-99
+- name: widens_past_99
+  day: "2026-12-01"
+  n: 100
+  want: INV-20261201-100
+- name: padded_month_and_day
+  day: "2027-01-09"
+  n: 7
+  want: INV-20270109-07
