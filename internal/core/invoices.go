@@ -125,13 +125,16 @@ type Invoice struct {
 	// reinstatement.
 	WrittenOffOn     *time.Time
 	WrittenOffAmount int64
-	Lines            []InvoiceLine
+	// PDFFileID is the PDF stored at issue; nil for drafts and for
+	// invoices issued before PDFs were stored.
+	PDFFileID *int64
+	Lines     []InvoiceLine
 }
 
 const invoiceColumns = `id, org_id, contact_id, number, source, status, issue_date, due_date,
 	due_in_days, due_on, currency, subtotal, gst_total, total, payment_reference,
 	coalesce(provider_ref,''), coalesce(provider_url,''), written_off, coalesce(external_ref,''),
-	written_off_on, written_off_amount`
+	written_off_on, written_off_amount, pdf_file_id`
 
 func scanInvoice(row pgx.Row) (Invoice, error) {
 	var inv Invoice
@@ -140,7 +143,7 @@ func scanInvoice(row pgx.Row) (Invoice, error) {
 	err := row.Scan(&inv.ID, &inv.OrgID, &inv.ContactID, &number, &inv.Source, &inv.Status,
 		&inv.IssueDate, &inv.DueDate, &inv.DueInDays, &inv.DueOn, &inv.Currency, &subtotal, &gstTotal, &total,
 		&inv.PaymentReference, &inv.ProviderRef, &inv.ProviderURL, &inv.WrittenOff, &inv.ExternalRef,
-		&inv.WrittenOffOn, &inv.WrittenOffAmount)
+		&inv.WrittenOffOn, &inv.WrittenOffAmount, &inv.PDFFileID)
 	if err != nil {
 		return Invoice{}, err
 	}

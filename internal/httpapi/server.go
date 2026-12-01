@@ -113,6 +113,9 @@ func (d Deps) withDefaults() Deps {
 	if d.Store == nil {
 		d.Store = storage.NewDisk(d.Cfg.FilesDir)
 	}
+	if d.Billing.Store == nil {
+		d.Billing.Store = d.Store
+	}
 	return d
 }
 

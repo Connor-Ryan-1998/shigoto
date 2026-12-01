@@ -19,6 +19,7 @@ import (
 	"shigoto/internal/config"
 	"shigoto/internal/core"
 	"shigoto/internal/payments"
+	"shigoto/internal/storage"
 )
 
 // ErrTooFewPayOptions is the QLD rule: a rent or bond invoice needs at
@@ -91,6 +92,9 @@ type Service struct {
 	// Location is used for Issue's issue date and any other "today" the
 	// service needs.
 	Location *time.Location
+	// Store holds invoice PDFs. Issue stores the PDF only when it is set;
+	// an invoice issued without one gets its PDF stored on first open.
+	Store storage.Store
 }
 
 // New builds a Service against pool: resolve reads an org's payment
@@ -187,6 +191,11 @@ func (s *Service) Issue(ctx context.Context, orgID int64, orgSlug string, invoic
 		inv, err = core.IssueInvoice(ctx, tx, orgID, invoiceID, time.Now().In(s.loc()))
 		if err != nil {
 			return err
+		}
+		if s.Store != nil {
+			if inv, err = s.storePDF(ctx, tx, orgID, invoiceID); err != nil {
+				return err
+			}
 		}
 		return core.Audit(ctx, tx, orgID, actor, "invoice", inv.ID, "issue", map[string]any{"number": inv.Number})
 	})

@@ -520,6 +520,7 @@ func (e *Env) BillingService(opts ...BillingOption) *billing.Service {
 		GetEnv:   func(string) string { return "" },
 		Payments: func(string) (payments.Provider, error) { return nil, payments.ErrNoProvider },
 		Location: time.UTC,
+		Store:    storage.NewDisk(e.T.TempDir()),
 	}
 	for _, opt := range opts {
 		opt(s)

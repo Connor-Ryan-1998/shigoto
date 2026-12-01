@@ -33,6 +33,8 @@ var FileReferences = []struct{ Table, Column string }{
 	{"orgs", "logo_file_id"},
 	{"quotes", "pdf_file_id"},
 	{"quote_attachments", "file_id"},
+	{"invoices", "pdf_file_id"},
+	{"email_log", "file_id"},
 }
 
 // unreferencedClause is the WHERE condition that no FileReferences column
