@@ -72,7 +72,7 @@ func reset(ctx context.Context, tx pgx.Tx) error {
 		"document_signatures", "client_documents", "client_checklist_items", "client_welcome",
 		"maintenance_availability", "maintenance_visits", "maintenance_events", "maintenance_pending_files", "maintenance_tickets",
 		"invites", "audit_log", "webhook_events", "memberships", "time_entries", "rent_periods",
-		"payments", "payouts", "expense_lines", "expenses", "invoice_lines", "invoices", "invoice_counters",
+		"payments", "payouts", "expense_lines", "expenses", "invoice_lines", "invoices", "invoice_counters", "invoice_day_counters",
 		// Strata documents before their schemes and files; pages, chunks,
 		// motions and figures cascade from the document.
 		"leases", "project_tasks", "projects", "properties", "strata_documents", "strata_schemes", "bank_lines", "bank_imports", "bank_accounts",

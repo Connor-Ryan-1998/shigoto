@@ -39,7 +39,7 @@ func importOwner(t *testing.T) (*testkit.Env, testkit.Session, int64) {
 
 func TestInvoiceImportPreviewThenApply(t *testing.T) {
 	e, s, orgID := importOwner(t)
-	tables := []string{"invoices", "invoice_lines", "payments", "invoice_counters", "audit_log"}
+	tables := []string{"invoices", "invoice_lines", "payments", "invoice_counters", "invoice_day_counters", "audit_log"}
 	before := e.Snapshot(tables...)
 
 	resp := s.UploadForm("/api/v1/orgs/acme/invoices/import/preview", "inv.csv", []byte(invoiceCSV), map[string]string{"mapping": invoiceMapping})
@@ -72,7 +72,7 @@ func TestInvoiceImportPreviewThenApply(t *testing.T) {
 
 func TestInvoiceImportApplyWithProblemsWritesNothing(t *testing.T) {
 	e, s, _ := importOwner(t)
-	tables := []string{"invoices", "invoice_lines", "payments", "invoice_counters", "audit_log"}
+	tables := []string{"invoices", "invoice_lines", "payments", "invoice_counters", "invoice_day_counters", "audit_log"}
 	before := e.Snapshot(tables...)
 	csv := invoiceCSV + "ACC-3,Nobody,2025-03-02,2025-03-16,1.00,0,1.00,1.00,\n"
 

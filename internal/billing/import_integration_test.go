@@ -120,7 +120,7 @@ func TestInvoiceImportPaidPartAndOpen(t *testing.T) {
 
 func TestInvoiceImportPreviewWritesNothing(t *testing.T) {
 	e, org, _ := importSetup(t)
-	before := e.Snapshot("invoices", "invoice_lines", "payments", "invoice_counters", "audit_log")
+	before := e.Snapshot("invoices", "invoice_lines", "payments", "invoice_counters", "invoice_day_counters", "audit_log")
 	res, err := billing.ImportInvoices(e.Ctx, e.Pool, org.ID, nil,
 		[]billing.InvoiceRow{importRow(2, "A", "2025-03-01"), importRow(3, "B", "2025-03-01")}, false)
 	if err != nil {
@@ -129,7 +129,7 @@ func TestInvoiceImportPreviewWritesNothing(t *testing.T) {
 	if res.New != 2 || res.TotalCents != 2200 || len(res.Problems) != 0 {
 		t.Errorf("result = %+v, want 2 new, 2200", res)
 	}
-	if after := e.Snapshot("invoices", "invoice_lines", "payments", "invoice_counters", "audit_log"); after != before {
+	if after := e.Snapshot("invoices", "invoice_lines", "payments", "invoice_counters", "invoice_day_counters", "audit_log"); after != before {
 		t.Error("preview wrote to the database")
 	}
 }

@@ -387,6 +387,23 @@ func nextInvoiceNumber(ctx context.Context, q Querier, orgID int64) (int, error)
 	return number, err
 }
 
+// nextDailyReference takes orgID's next invoice count for day and returns
+// its DailyReference, locking the invoice_day_counters row until the
+// caller's transaction ends (so a rollback releases the count).
+func nextDailyReference(ctx context.Context, q Querier, orgID int64, day time.Time) (string, error) {
+	var n int
+	err := q.QueryRow(ctx, `
+		INSERT INTO invoice_day_counters (org_id, day, last_number) VALUES ($1, $2, 1)
+		ON CONFLICT (org_id, day) DO UPDATE SET last_number = invoice_day_counters.last_number + 1
+		RETURNING last_number`,
+		orgID, day,
+	).Scan(&n)
+	if err != nil {
+		return "", err
+	}
+	return DailyReference(day, n), nil
+}
+
 // ImportedInvoice is an invoice issued in another system (ERPNext), to be
 // recorded as already issued.
 type ImportedInvoice struct {
@@ -401,8 +418,8 @@ type ImportedInvoice struct {
 }
 
 // ImportInvoice inserts an already-issued invoice: status 'open', source
-// 'manual', the given dates, the next number from invoice_counters, a
-// random payment reference, and one line (quantity 1, unit and amount =
+// 'manual', the given dates, the next number from invoice_counters, the
+// daily ID for its issue date as payment reference, and one line (quantity 1, unit and amount =
 // Subtotal, gst_amount = GST). Totals are stored as given, not recomputed:
 // they are what the client was billed. It never sends anything. Run it in
 // the caller's transaction so a rollback also releases the number.
@@ -411,7 +428,7 @@ func ImportInvoice(ctx context.Context, q Querier, orgID int64, in ImportedInvoi
 	if err != nil {
 		return Invoice{}, err
 	}
-	ref, err := generatePaymentReference()
+	ref, err := nextDailyReference(ctx, q, orgID, in.IssueDate)
 	if err != nil {
 		return Invoice{}, err
 	}
@@ -440,7 +457,9 @@ func ImportInvoice(ctx context.Context, q Querier, orgID int64, in ImportedInvoi
 
 // IssueInvoice assigns the next gap-free invoice number for orgID (locking
 // invoice_counters for the duration of the caller's transaction) and sets
-// issue_date, due_date (today + the draft's due_in_days) and status 'open'.
+// issue_date, due_date (today + the draft's due_in_days), status 'open' and
+// the daily ID for issue_date as payment_reference (replacing the draft's
+// random placeholder).
 // Only a 'draft' invoice can be issued; any other status returns
 // ErrInvalidState, and a zero total returns ErrInvalidInput. Run this in the caller's transaction so a rollback also
 // releases the number, keeping numbering gap-free.
@@ -489,9 +508,13 @@ func IssueInvoice(ctx context.Context, tx Querier, orgID, id int64, today time.T
 			dueDate = issueDate
 		}
 	}
+	ref, err := nextDailyReference(ctx, tx, orgID, issueDate)
+	if err != nil {
+		return Invoice{}, err
+	}
 	_, err = tx.Exec(ctx,
-		`UPDATE invoices SET number = $1, issue_date = $2, due_date = $3, status = 'open' WHERE org_id = $4 AND id = $5`,
-		number, issueDate, dueDate, orgID, id,
+		`UPDATE invoices SET number = $1, issue_date = $2, due_date = $3, status = 'open', payment_reference = $6 WHERE org_id = $4 AND id = $5`,
+		number, issueDate, dueDate, orgID, id, ref,
 	)
 	if err != nil {
 		return Invoice{}, err
