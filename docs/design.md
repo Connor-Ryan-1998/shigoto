@@ -149,7 +149,7 @@ apps/shigoto/                      (own local repo; submodule later)
   - `memberships`: user, org, role.
   - `contacts`: org, kind = tenant | client | supplier, name, email, phone, company fields, `stripe_customer_id`.
   - `invoices`:
-    - Identity: org, contact, number (sequential per org), source = rent | bond | timesheet | manual, payment_reference (used to match bank transfers and PayID payments).
+    - Identity: org, contact, number (sequential per org), source = rent | bond | timesheet | manual, payment_reference (used to match bank transfers and PayID payments). From issue, payment_reference is the invoice's only displayed ID, `INV-YYYYMMDD-NN`: the issue date and the org's count of invoices issued that day. Invoices issued before this keep their random reference and show as `#<number>`. Recon only matches a reference with no digit straight after it, so `-10` never matches inside `-100`.
     - Dates: issue_date, due_date.
     - Status: draft | open | paid | void | uncollectible.
     - `provider_ref`.

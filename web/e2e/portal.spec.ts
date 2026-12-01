@@ -117,10 +117,12 @@ test('tenant signs in by magic link and sees only their own invoice', async ({ p
 	await page.setViewportSize({ width: 375, height: 812 });
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-	// The issued invoice, with its payment reference, is visible.
-	await expect(page.getByText(reference)).toBeVisible();
-	await page.getByRole('link', { name: /^#\d+$/ }).click();
+	// The issued invoice is listed under its daily ID, which is also its
+	// payment reference.
+	expect(reference).toMatch(/^INV-\d{8}-\d{2,}$/);
+	await page.getByRole('link', { name: reference, exact: true }).click();
 	await expect(page).toHaveURL(`${base}/portal/org-a/invoices/${invoiceID}`);
+	await expect(page.getByRole('heading', { name: `Invoice ${reference}` })).toBeVisible();
 	await expect(page.getByText(reference, { exact: true })).toBeVisible();
 
 	// The second tenant's invoice id, typed directly into this tenant's own
