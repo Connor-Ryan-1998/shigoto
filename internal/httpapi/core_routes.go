@@ -69,6 +69,18 @@ func registerCoreRoutes(mux *http.ServeMux, d Deps) {
 		d.Auth.RequireOrg(auth.PermInvoicesWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reinstateInvoice(w, r, d)
 		})))
+	mux.Handle("GET /api/v1/orgs/{org}/invoices/{id}/pdf",
+		d.Auth.RequireOrg(auth.PermInvoicesRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			invoicePDF(w, r, d)
+		})))
+	mux.Handle("GET /api/v1/orgs/{org}/invoices/{id}/email",
+		d.Auth.RequireOrg(auth.PermInvoicesRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			invoiceEmailDefaults(w, r, d)
+		})))
+	mux.Handle("POST /api/v1/orgs/{org}/invoices/{id}/email",
+		d.Auth.RequireOrg(auth.PermInvoicesWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			emailInvoice(w, r, d)
+		})))
 	mux.Handle("POST /api/v1/orgs/{org}/invoices/{id}/payments",
 		d.Auth.RequireOrg(auth.PermPaymentsWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			recordPayment(w, r, d)
@@ -358,13 +370,7 @@ func getInvoice(w http.ResponseWriter, r *http.Request, d Deps) {
 		return
 	}
 
-	resp, err := d.Billing.InvoiceDetailJSON(r.Context(), d.Pool, inv)
-	if err != nil {
-		slog.Error("building invoice response failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal error")
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
+	writeStaffInvoiceDetail(w, r, d, inv)
 }
 
 // defaultInvoiceListLimit and maxInvoiceListLimit bound GET /invoices'

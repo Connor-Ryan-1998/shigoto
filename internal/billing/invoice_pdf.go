@@ -58,8 +58,8 @@ func (s *Service) readFile(ctx context.Context, q core.Querier, orgID, fileID in
 	return io.ReadAll(blob)
 }
 
-// pdfName is the download name of inv's PDF.
-func pdfName(inv core.Invoice) string {
+// PDFName is the download name of inv's PDF.
+func PDFName(inv core.Invoice) string {
 	if inv.Number == nil {
 		return "Invoice (draft).pdf"
 	}
@@ -82,7 +82,7 @@ func (s *Service) storePDF(ctx context.Context, tx pgx.Tx, orgID, invoiceID int6
 	if err != nil {
 		return core.Invoice{}, err
 	}
-	staged, err := core.StageFile(ctx, s.Store, orgID, pdfName(inv), bytes.NewReader(pdf), pdfPolicy)
+	staged, err := core.StageFile(ctx, s.Store, orgID, PDFName(inv), bytes.NewReader(pdf), pdfPolicy)
 	if err != nil {
 		return core.Invoice{}, err
 	}
@@ -119,7 +119,7 @@ func (s *Service) PDF(ctx context.Context, orgID, invoiceID int64) ([]byte, stri
 	}
 	if inv.Status == "draft" {
 		pdf, err := s.RenderPDF(ctx, s.Pool, inv)
-		return pdf, pdfName(inv), nil, err
+		return pdf, PDFName(inv), nil, err
 	}
 	if s.Store == nil {
 		return nil, "", nil, errNoStore
@@ -144,5 +144,5 @@ func (s *Service) PDF(ctx context.Context, orgID, invoiceID int64) ([]byte, stri
 		}
 	}
 	pdf, err := s.readFile(ctx, s.Pool, orgID, *inv.PDFFileID)
-	return pdf, pdfName(inv), inv.PDFFileID, err
+	return pdf, PDFName(inv), inv.PDFFileID, err
 }

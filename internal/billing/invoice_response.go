@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"shigoto/internal/core"
+	"shigoto/internal/outbound"
 )
 
 // dateLayout matches the other packages' own date encoding (YYYY-MM-DD).
@@ -131,6 +132,9 @@ type InvoiceDetailResponse struct {
 	InvoiceResponse
 	Payments    []PaymentSummary `json:"payments"`
 	ProviderURL string           `json:"provider_url"`
+	// LastEmailed is the most recent email of this invoice to the client.
+	// Only the staff detail view fills it; the portal never carries it.
+	LastEmailed *outbound.Sent `json:"last_emailed,omitempty"`
 }
 
 // InvoiceDetailJSON builds inv's detail-view API representation: the same

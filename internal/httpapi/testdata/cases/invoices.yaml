@@ -13,11 +13,13 @@ seed:
     c_acme: {org: acme, kind: client, name: Acme Client}
     c_paid: {org: paid, kind: tenant, name: Paid Tenant}
     c_foreign: {org: other, kind: client, name: Foreign Client}
+    c_noemail: {org: acme, kind: client, name: No Email Client}
   invoices:
     inv_foreign: {org: other, contact: c_foreign, status: issued}
     rent_acme: {org: acme, contact: c_acme, source: rent}
     rent_paid: {org: paid, contact: c_paid, source: rent}
     issued_acme: {org: acme, contact: c_acme, status: issued, amount: 10000}
+    issued_noemail: {org: acme, contact: c_noemail, status: issued}
 
 cases:
   - name: owner cannot read a foreign org's invoice
@@ -221,3 +223,70 @@ cases:
       path: "/api/v1/orgs/acme/invoices/{issued_acme}/uncollectible"
       body: {reason: Insolvent}
     expect: {status: 200, body: {status: uncollectible, written_off: true}}
+
+  # Invoice PDF and email (see invoice_email_integration_test.go for sends).
+  - name: owner cannot download a foreign org's invoice PDF
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/invoices/{inv_foreign}/pdf"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: owner cannot read a foreign org's email defaults
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/invoices/{inv_foreign}/email"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: owner cannot email a foreign org's invoice
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/invoices/{inv_foreign}/email"
+      body: {to: a@b.test, subject: s, message: m}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [email_log]
+
+  - name: bookkeeper downloads an issued invoice PDF
+    as: keeper
+    request: {method: GET, path: "/api/v1/orgs/acme/invoices/{issued_acme}/pdf"}
+    expect:
+      status: 200
+      headers: {Content-Type: application/pdf, X-Content-Type-Options: nosniff}
+
+  - name: owner downloads a draft invoice PDF
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/invoices/{rent_acme}/pdf"}
+    expect:
+      status: 200
+      headers: {Content-Type: application/pdf}
+    unchanged: [files]
+
+  - name: email defaults for a contact without an email leave To empty
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/invoices/{issued_noemail}/email"}
+    expect: {status: 200, body: {to: "", last_emailed: null}}
+
+  - name: draft invoices cannot be emailed
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/invoices/{rent_acme}/email"
+      body: {to: a@b.test, subject: s, message: m}
+    expect: {status: 409, body: {error: only issued invoices can be emailed}, exact: true}
+    unchanged: [email_log]
+
+  - name: email rejects an empty recipient
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/invoices/{issued_noemail}/email"
+      body: {to: "", subject: s, message: m}
+    expect: {status: 422, body: {error: Enter one email address}, exact: true}
+    unchanged: [email_log]
+
+  - name: bookkeeper cannot email an invoice
+    as: keeper
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/invoices/{issued_acme}/email"
+      body: {to: a@b.test, subject: s, message: m}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+    unchanged: [email_log]
