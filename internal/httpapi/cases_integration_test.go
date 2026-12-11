@@ -168,6 +168,26 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 		}
 		ids[name] = doc.ID
 	}
+	for _, name := range sortedKeys(s.StrataAssets) {
+		a := s.StrataAssets[name]
+		org := orgs[s.StrataSchemes[a.Scheme].Org]
+		created, err := property.CreateStrataAsset(e.Ctx, e.Pool, org.ID, ids[a.Scheme], property.StrataAsset{
+			Location: "General", WorkType: "Repair", Description: a.Description,
+			LifeYears: a.Life, NextDueFY: a.NextDueFY, ReplacementCost: core.Cents(a.Cost)})
+		if err != nil {
+			t.Fatalf("strata_assets.%s: %v", name, err)
+		}
+		ids[name] = created.ID
+	}
+	for _, name := range sortedKeys(s.StrataForecasts) {
+		f := s.StrataForecasts[name]
+		org := orgs[s.StrataSchemes[name].Org]
+		if _, err := property.PutStrataForecastSettings(e.Ctx, e.Pool, org.ID, ids[name], property.StrataForecastSettings{
+			FYStartMonth: 7, OpeningBalance: core.Cents(f.Opening), OpeningAsAt: testkit.Date(f.AsAt),
+			InflationBP: 350, InterestBP: 200, TaxBP: 3000, HorizonYears: 15, Method: property.LevyMethod(f.Method)}); err != nil {
+			t.Fatalf("strata_forecasts.%s: %v", name, err)
+		}
+	}
 	for _, name := range sortedKeys(s.Properties) {
 		p := s.Properties[name]
 		var opts []testkit.PropertyOption

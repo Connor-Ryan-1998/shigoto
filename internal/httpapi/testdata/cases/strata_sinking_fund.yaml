@@ -1,0 +1,209 @@
+# Strata sinking fund routes: asset register, works and forecast, with
+# permissions, org/scheme isolation, the treasurer-position gate and
+# validation. Forecast maths is owned by internal/property/testdata/
+# sinking_fund.yaml; store rules by sinking_fund_integration_test.go.
+seed:
+  orgs: [acme, other]
+  users:
+    owner: {org: acme, role: owner}
+    keeper: {org: acme, role: bookkeeper}
+    other_owner: {org: other, role: owner}
+  strata_schemes:
+    s_treas: {org: acme, name: Treasury CTS, positions: [treasurer]}
+    s_plain: {org: acme, name: Unforecast CTS, positions: [treasurer]}
+    s_chair: {org: acme, name: Chair CTS, positions: [chairperson, secretary]}
+    s_other: {org: other, name: Elsewhere CTS, positions: [treasurer]}
+  strata_assets:
+    a_roof: {scheme: s_treas, description: Roof tiles, cost: 2326700, life: 25, next_due_fy: 2033}
+    a_old: {scheme: s_treas, description: Intercom, cost: 280000, life: 15, next_due_fy: 2020}
+    a_plain: {scheme: s_plain, description: Gutters, cost: 526800, life: 25, next_due_fy: 2033}
+    a_other: {scheme: s_other, description: Their roof, cost: 100000, life: 25, next_due_fy: 2030}
+  strata_forecasts:
+    s_treas: {opening: 3029000, as_at: "2025-09-30", method: smooth}
+
+cases:
+  - name: readers list a scheme's register with overdue flags
+    as: [owner, keeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets"}
+    expect:
+      status: 200
+      body:
+        # Entry order; seeds are created in name order, so a_old first.
+        - {id: "{a_old}", description: Intercom, next_due_fy: 2020, overdue: true}
+        - {id: "{a_roof}", location: General, work_type: Repair, description: Roof tiles, life_years: 25,
+           next_due_fy: 2033, replacement_cost: 2326700, notes: "", overdue: false}
+
+  - name: without forecast settings nothing is overdue
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_plain}/assets"}
+    expect: {status: 200, body: [{id: "{a_plain}", overdue: false}]}
+
+  - name: scheme without the treasurer position is forbidden
+    as: [owner, keeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/assets"}
+    expect: {status: 403, body: {error: the organisation does not hold the treasurer position on this scheme}, exact: true}
+
+  - name: forecast on a scheme without the treasurer position is forbidden
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/forecast"}
+    expect: {status: 403, body: {error: the organisation does not hold the treasurer position on this scheme}, exact: true}
+
+  - name: another org's scheme is not found
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_other}/assets"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: another org cannot read our forecast
+    as: other_owner
+    request: {method: GET, path: "/api/v1/orgs/other/strata-schemes/{s_treas}/forecast"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: bookkeeper cannot add an asset
+    as: keeper
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets"
+      body: {location: Roof, work_type: Repair, description: Gutters, life_years: 25, next_due_fy: 2033, replacement_cost: 526800, notes: ""}
+    expect: {status: 403}
+    unchanged: [strata_assets, audit_log]
+
+  - name: owner adds an asset
+    as: owner
+    isolate: true
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets"
+      body: {location: " Roof ", work_type: Repair, description: Gutters, life_years: 25, next_due_fy: 2033, replacement_cost: 526800, notes: progressive}
+    expect:
+      status: 201
+      body: {location: Roof, work_type: Repair, description: Gutters, life_years: 25, next_due_fy: 2033,
+             replacement_cost: 526800, notes: progressive, overdue: false}
+
+  - name: blank description is rejected
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets"
+      body: {location: Roof, work_type: Repair, description: " ", life_years: 25, next_due_fy: 2033, replacement_cost: 526800, notes: ""}
+    expect: {status: 422}
+    unchanged: [strata_assets, audit_log]
+
+  - name: zero life is rejected
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets"
+      body: {location: Roof, work_type: Repair, description: Gutters, life_years: 0, next_due_fy: 2033, replacement_cost: 526800, notes: ""}
+    expect: {status: 422}
+    unchanged: [strata_assets, audit_log]
+
+  - name: owner edits an asset
+    as: owner
+    isolate: true
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_roof}"
+      body: {location: Roof, work_type: Replace, description: Roof tiles, life_years: 30, next_due_fy: 2034, replacement_cost: 2400000, notes: quoted}
+    expect: {status: 200, body: {id: "{a_roof}", work_type: Replace, life_years: 30, next_due_fy: 2034, replacement_cost: 2400000, notes: quoted}}
+
+  - name: an asset of another scheme is not found through this scheme
+    as: owner
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_plain}"
+      body: {location: Roof, work_type: Repair, description: Gutters, life_years: 25, next_due_fy: 2033, replacement_cost: 1, notes: ""}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [strata_assets]
+
+  - name: owner deletes an asset
+    as: owner
+    isolate: true
+    request: {method: DELETE, path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_old}"}
+    expect: {status: 204}
+
+  - name: recording works rolls the next due year
+    as: owner
+    isolate: true
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_old}/works"
+      body: {completed_on: "2026-08-01", actual_cost: 300000, note: Replaced handsets}
+    expect:
+      status: 201
+      body:
+        work: {completed_on: "2026-08-01", actual_cost: 300000, note: Replaced handsets}
+        asset: {id: "{a_old}", next_due_fy: 2041, overdue: false}
+
+  - name: works need a completion date
+    as: owner
+    request:
+      method: POST
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_old}/works"
+      body: {completed_on: "", actual_cost: 0, note: ""}
+    expect: {status: 422}
+    unchanged: [strata_asset_works, strata_assets]
+
+  - name: readers list an asset's works
+    as: keeper
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/assets/{a_old}/works"}
+    expect: {status: 200, body: []}
+
+  - name: forecast without settings is empty
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_plain}/forecast"}
+    expect: {status: 200, body: {settings: null, forecast: null}, exact: true}
+
+  - name: forecast with settings computes fifteen years
+    as: [owner, keeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/forecast"}
+    expect:
+      status: 200
+      body:
+        settings: {fy_start_month: 7, opening_balance: 3029000, opening_as_at: "2025-09-30", inflation_bp: 350,
+                   interest_bp: 200, tax_bp: 3000, horizon_years: 15, floor: 0, levy_method: smooth, overrides: []}
+        forecast:
+          compliance: {pass: true, first_failing_fy: 0, window_failures: [], later_failures: []}
+          items: [{asset_id: "{a_old}", overdue: true}, {asset_id: "{a_roof}", overdue: false, accrual: null}]
+
+  - name: owner saves forecast settings with overrides
+    as: owner
+    isolate: true
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_plain}/forecast"
+      body: {fy_start_month: 7, opening_balance: 100000, opening_as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200,
+             tax_bp: 3000, horizon_years: 10, floor: 0, levy_method: accrual, overrides: [{fy: 2025, amount: 310000}]}
+    expect:
+      status: 200
+      body:
+        settings: {horizon_years: 10, levy_method: accrual, overrides: [{fy: 2025, amount: 310000}]}
+
+  - name: horizon below ten years is rejected
+    as: owner
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/forecast"
+      body: {fy_start_month: 7, opening_balance: 0, opening_as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200,
+             tax_bp: 3000, horizon_years: 9, floor: 0, levy_method: smooth, overrides: []}
+    expect: {status: 422}
+    unchanged: [strata_forecasts, audit_log]
+
+  - name: unknown levy method is rejected
+    as: owner
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/forecast"
+      body: {fy_start_month: 7, opening_balance: 0, opening_as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200,
+             tax_bp: 3000, horizon_years: 15, floor: 0, levy_method: average, overrides: []}
+    expect: {status: 422}
+    unchanged: [strata_forecasts, audit_log]
+
+  - name: bookkeeper cannot change forecast settings
+    as: keeper
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/strata-schemes/{s_treas}/forecast"
+      body: {fy_start_month: 7, opening_balance: 0, opening_as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200,
+             tax_bp: 3000, horizon_years: 15, floor: 0, levy_method: smooth, overrides: []}
+    expect: {status: 403}
+    unchanged: [strata_forecasts, audit_log]

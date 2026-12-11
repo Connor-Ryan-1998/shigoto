@@ -104,6 +104,7 @@ func registerRoutes(mux *http.ServeMux, d module.Deps) {
 	registerMaintenanceRoutes(mux, d)
 	registerStrataRoutes(mux, d)
 	registerStrataDocumentRoutes(mux, d)
+	registerSinkingFundRoutes(mux, d)
 	mux.Handle("POST /api/v1/orgs/{org}/properties",
 		d.Auth.RequireOrg(auth.PermPropertyWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			createProperty(w, r, d)

@@ -55,6 +55,11 @@ type Seed struct {
 	StrataSchemes map[string]SeedStrataScheme `yaml:"strata_schemes"`
 	// StrataDocuments are seeded after StrataSchemes.
 	StrataDocuments map[string]SeedStrataDocument `yaml:"strata_documents"`
+	// StrataAssets are register items of a seed scheme, seeded after
+	// StrataSchemes.
+	StrataAssets map[string]SeedStrataAsset `yaml:"strata_assets"`
+	// StrataForecasts are forecast settings keyed by seed scheme name.
+	StrataForecasts map[string]SeedStrataForecast `yaml:"strata_forecasts"`
 	Leases          map[string]SeedLease          `yaml:"leases"`
 	Payments        map[string]SeedPayment        `yaml:"payments"`
 	Tickets         map[string]SeedTicket         `yaml:"tickets"`
@@ -184,6 +189,26 @@ type SeedStrataDocument struct {
 	Date   string `yaml:"date"`
 	Pages  int    `yaml:"pages"`
 	Status string `yaml:"status"`
+}
+
+// SeedStrataAsset is a register item of the seed strata scheme Scheme with
+// location General and work type Repair.
+type SeedStrataAsset struct {
+	Scheme      string `yaml:"scheme"`
+	Description string `yaml:"description"`
+	Cost        int64  `yaml:"cost"`
+	Life        int    `yaml:"life"`
+	NextDueFY   int    `yaml:"next_due_fy"`
+}
+
+// SeedStrataForecast is a scheme's forecast settings: Opening cents as at
+// AsAt (YYYY-MM-DD) with Method (smooth or accrual). Other settings take
+// the defaults: July FY, 3.5% inflation, 2% interest, 30% tax, 15 years,
+// floor 0, no overrides.
+type SeedStrataForecast struct {
+	Opening int64  `yaml:"opening"`
+	AsAt    string `yaml:"as_at"`
+	Method  string `yaml:"method"`
 }
 
 // SeedLease is a lease on the seed property Property with the seed contact
@@ -358,6 +383,7 @@ func (s Seed) seedNames() map[string]string {
 	add("invoices", sortedKeys(s.Invoices))
 	add("strata_schemes", sortedKeys(s.StrataSchemes))
 	add("strata_documents", sortedKeys(s.StrataDocuments))
+	add("strata_assets", sortedKeys(s.StrataAssets))
 	add("properties", sortedKeys(s.Properties))
 	add("leases", sortedKeys(s.Leases))
 	add("payments", sortedKeys(s.Payments))
@@ -420,6 +446,7 @@ func (f File) Validate() error {
 		{"invoices", sortedKeys(s.Invoices)},
 		{"strata_schemes", sortedKeys(s.StrataSchemes)},
 		{"strata_documents", sortedKeys(s.StrataDocuments)},
+		{"strata_assets", sortedKeys(s.StrataAssets)},
 		{"properties", sortedKeys(s.Properties)},
 		{"leases", sortedKeys(s.Leases)},
 		{"payments", sortedKeys(s.Payments)},
@@ -591,6 +618,26 @@ func (f File) Validate() error {
 		}
 		if d.Pages < 0 {
 			seedErr("%s: negative pages %d", where, d.Pages)
+		}
+	}
+	for _, name := range sortedKeys(s.StrataAssets) {
+		a := s.StrataAssets[name]
+		where := "strata_assets." + name
+		if _, ok := s.StrataSchemes[a.Scheme]; !ok {
+			seedErr("%s: scheme: unknown strata scheme %q", where, a.Scheme)
+		}
+		if a.Description == "" || a.Life < 1 || a.NextDueFY == 0 {
+			seedErr("%s: description, life and next_due_fy are required", where)
+		}
+	}
+	for _, name := range sortedKeys(s.StrataForecasts) {
+		f := s.StrataForecasts[name]
+		where := "strata_forecasts." + name
+		if _, ok := s.StrataSchemes[name]; !ok {
+			seedErr("%s: unknown strata scheme %q", where, name)
+		}
+		if f.AsAt == "" || (f.Method != "smooth" && f.Method != "accrual") {
+			seedErr("%s: as_at and method (smooth or accrual) are required", where)
 		}
 	}
 	for _, name := range sortedKeys(s.Properties) {

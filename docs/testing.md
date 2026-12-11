@@ -68,7 +68,9 @@ cases:
 - **Seed kinds:** `orgs`, `modules`, `users`, `contacts`, `invoices`,
   `strata_schemes` (optional `positions`), `strata_documents` (a generated
   PDF on a seeded scheme; optional `type`, `title`, `date`, `pages`,
-  `status`), `properties` (optional `strata_scheme` link), `leases`,
+  `status`), `strata_assets` (`scheme`, `description`, `cost`, `life`,
+  `next_due_fy`), `strata_forecasts` (keyed by scheme; `opening`, `as_at`,
+  `method`), `properties` (optional `strata_scheme` link), `leases`,
   `projects`, `tasks`, `quotes` (one GST-free labour line; optional
   `project`, `title`, `status`, `valid_until`), `invites`, `settings`, and `assistant: {reply: ...}`
   (enables the strata assistant against a scripted model that always gives
