@@ -1,0 +1,40 @@
+# South Pine Lodge CTS 11487 sinking fund forecast (consultant report dated
+# 29 January 2026), used as an external check on the forecast engine.
+# Assets are §3.2's 24 items; next_due_fy = 2024 + estimated remaining life
+# (year 1 is 2025–26). Overrides are §3.1's levies. want_* are §3.1's
+# printed expenditure and closing balances in cents; the report rounds line
+# items to whole dollars, so the test allows small tolerances.
+settings: {fy_start_month: 7, opening: 3029000, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200, tax_bp: 3000,
+           horizon: 15, floor: 0, method: smooth,
+           overrides: [{fy: 2025, amount: 310000}, {fy: 2026, amount: 772000}, {fy: 2027, amount: 823700},
+                       {fy: 2028, amount: 880500}, {fy: 2029, amount: 964000}, {fy: 2030, amount: 1041600},
+                       {fy: 2031, amount: 1130700}, {fy: 2032, amount: 1205800}, {fy: 2033, amount: 1281800},
+                       {fy: 2034, amount: 1413100}, {fy: 2035, amount: 1555500}, {fy: 2036, amount: 1665700},
+                       {fy: 2037, amount: 1775900}, {fy: 2038, amount: 1875700}, {fy: 2039, amount: 2048200}]}
+assets:
+  - {id: 1, description: "Gutters and downpipes (progressive)", life: 25, next_due_fy: 2033, cost: 526800}
+  - {id: 2, description: "Television antennas etc.", life: 12, next_due_fy: 2032, cost: 135000}
+  - {id: 3, description: "Roof tiles (re-point, minor replacements, paint)", life: 25, next_due_fy: 2033, cost: 2326700}
+  - {id: 4, description: "Brickwork (progressive)", life: 25, next_due_fy: 2028, cost: 500000}
+  - {id: 5, description: "Windows and doors (progressive)", life: 15, next_due_fy: 2032, cost: 520000}
+  - {id: 6, description: "Garage doors", life: 25, next_due_fy: 2034, cost: 1800000}
+  - {id: 7, description: "Paint external surfaces", life: 12, next_due_fy: 2028, cost: 698500}
+  - {id: 8, description: "Fascia board", life: 15, next_due_fy: 2027, cost: 140000}
+  - {id: 9, description: "Handrails", life: 30, next_due_fy: 2030, cost: 462000}
+  - {id: 10, description: "Tiled surfaces - internally", life: 30, next_due_fy: 2038, cost: 2400000}
+  - {id: 11, description: "Paint common area surfaces - internal", life: 12, next_due_fy: 2028, cost: 240000}
+  - {id: 12, description: "Switchboard", life: 30, next_due_fy: 2054, cost: 1192000}
+  - {id: 13, description: "Lighting fixtures (progressive)", life: 6, next_due_fy: 2030, cost: 140000}
+  - {id: 14, description: "Intercom system", life: 15, next_due_fy: 2028, cost: 280000}
+  - {id: 15, description: "Driveways, pathways and pavements", life: 20, next_due_fy: 2038, cost: 234500}
+  - {id: 16, description: "Mailboxes", life: 20, next_due_fy: 2029, cost: 270000}
+  - {id: 17, description: "Gardens and grounds", life: 5, next_due_fy: 2029, cost: 120000}
+  - {id: 18, description: "Clotheslines", life: 12, next_due_fy: 2030, cost: 200000}
+  - {id: 19, description: "Timber fencing", life: 22, next_due_fy: 2029, cost: 262500}
+  - {id: 20, description: "Stormwater drainage grates", life: 30, next_due_fy: 2027, cost: 220000}
+  - {id: 21, description: "Building works allowance", life: 3, next_due_fy: 2027, cost: 160000}
+  - {id: 22, description: "Plumbing / pipework (allowance)", life: 5, next_due_fy: 2025, cost: 197200}
+  - {id: 23, description: "Electrical works allowance", life: 5, next_due_fy: 2029, cost: 100000}
+  - {id: 24, description: "Signage", life: 15, next_due_fy: 2027, cost: 100000}
+want_expenditure: [204100, 0, 687400, 1972000, 893800, 1425000, 0, 862500, 4107200, 2849500, 287900, 453300, 0, 4264500, 636600]
+want_closing: [3178300, 4000500, 4194100, 3154100, 3269300, 2929300, 4109200, 4512700, 1731300, 309400, 1590200, 2833400, 4661600, 2321800, 3776000]

@@ -1,0 +1,103 @@
+# Forecast(settings, assets) cases. Rates are basis points; money is cents.
+# Every `want` key is optional; a present key is compared exactly. Year
+# lists run year 1 first. `items` compares the named asset's per-year
+# expenditure and/or accrual exactly.
+- name: single item inflates by year index
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth,
+             overrides: [{fy: 2025, amount: 0}, {fy: 2026, amount: 0}, {fy: 2027, amount: 0}, {fy: 2028, amount: 0},
+                         {fy: 2029, amount: 0}, {fy: 2030, amount: 0}, {fy: 2031, amount: 0}, {fy: 2032, amount: 0},
+                         {fy: 2033, amount: 0}, {fy: 2034, amount: 0}]}
+  assets: [{id: 1, life: 5, next_due_fy: 2027, cost: 100000}]
+  want:
+    year_one_fy: 2025
+    expenditure: [0, 0, 110872, 0, 0, 0, 0, 131681, 0, 0]
+    items: [{asset_id: 1, expenditure: [0, 0, 110872, 0, 0, 0, 0, 131681, 0, 0]}]
+
+- name: interest closed form
+  settings: {fy_start_month: 7, opening: 3029000, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200, tax_bp: 3000,
+             horizon: 10, floor: 0, method: smooth,
+             overrides: [{fy: 2025, amount: 310000}, {fy: 2026, amount: 0}, {fy: 2027, amount: 0}, {fy: 2028, amount: 0},
+                         {fy: 2029, amount: 0}, {fy: 2030, amount: 0}, {fy: 2031, amount: 0}, {fy: 2032, amount: 0},
+                         {fy: 2033, amount: 0}, {fy: 2034, amount: 0}]}
+  assets: []
+  want:
+    first_year: {opening: 3029000, levy: 310000, expenditure: 0, interest: 64129, tax: 19239, closing: 3383890, levy_overridden: true}
+
+- name: negative balance earns nothing
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200, tax_bp: 3000,
+             horizon: 10, floor: 0, method: smooth, overrides: [{fy: 2025, amount: 0}]}
+  assets: [{id: 1, life: 30, next_due_fy: 2025, cost: 500000}]
+  want:
+    first_year: {opening: 0, levy: 0, expenditure: 517500, interest: 0, tax: 0, closing: -517500, levy_overridden: true}
+
+- name: overdue item costed in year one
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth}
+  assets: [{id: 7, life: 5, next_due_fy: 2020, cost: 100000}]
+  want:
+    overdue: [7]
+    items: [{asset_id: 7, expenditure: [100000, 0, 0, 0, 0, 100000, 0, 0, 0, 0]}]
+
+- name: as-at on fy boundary, last day of the year
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-06-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth}
+  assets: []
+  want: {year_one_fy: 2024, labels: ["2024–25", "2025–26"]}
+
+- name: as-at on fy boundary, first day of the year
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-07-01", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth}
+  assets: []
+  want: {year_one_fy: 2025, labels: ["2025–26", "2026–27"]}
+
+- name: calendar fy labels
+  settings: {fy_start_month: 1, opening: 0, as_at: "2025-09-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth}
+  assets: []
+  want: {year_one_fy: 2025, labels: ["2025", "2026"]}
+
+- name: smooth finds lowest base
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: smooth}
+  assets: [{id: 1, life: 5, next_due_fy: 2027, cost: 100000}]
+  want:
+    smooth_base: 35700
+    levy: [35700, 36950, 38243, 39581, 40967, 42400, 43884, 45420, 47010, 48655]
+    compliance: {pass: true, first_failing_fy: 0, window_failures: [], later_failures: []}
+
+- name: smooth infeasible keeps fewest failures
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200, tax_bp: 3000,
+             horizon: 10, floor: 0, method: smooth, overrides: [{fy: 2025, amount: 0}]}
+  assets: [{id: 1, life: 30, next_due_fy: 2025, cost: 500000}]
+  want:
+    compliance: {pass: false, first_failing_fy: 2025, window_failures: [2025], later_failures: []}
+
+- name: accrual contribution per item
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 0, method: accrual}
+  assets: [{id: 1, life: 4, next_due_fy: 2027, cost: 100000}, {id: 2, life: 10, next_due_fy: 2040, cost: 900000}]
+  want:
+    smooth_base: 0
+    items:
+      - {asset_id: 1, accrual: [27718, 27718, 27718, 31807, 31807, 31807, 31807, 0, 0, 0]}
+      - {asset_id: 2, accrual: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+    first_year: {opening: 0, levy: 27718, expenditure: 0, interest: 0, tax: 0, closing: 27718, levy_overridden: false}
+
+- name: accrual levy never negative
+  settings: {fy_start_month: 7, opening: 100000000, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200, tax_bp: 3000,
+             horizon: 10, floor: 0, method: accrual}
+  assets: [{id: 1, life: 4, next_due_fy: 2027, cost: 100000}]
+  want:
+    levy: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+- name: later failure is a warning
+  settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 15, floor: 0, method: smooth,
+             overrides: [{fy: 2025, amount: 0}, {fy: 2026, amount: 0}, {fy: 2027, amount: 0}, {fy: 2028, amount: 0},
+                         {fy: 2029, amount: 0}, {fy: 2030, amount: 0}, {fy: 2031, amount: 0}, {fy: 2032, amount: 0},
+                         {fy: 2033, amount: 0}, {fy: 2034, amount: 0}, {fy: 2035, amount: 0}, {fy: 2036, amount: 0},
+                         {fy: 2037, amount: 100000}, {fy: 2038, amount: 0}, {fy: 2039, amount: 0}]}
+  assets: [{id: 1, life: 30, next_due_fy: 2036, cost: 100000}]
+  want:
+    compliance: {pass: true, first_failing_fy: 0, window_failures: [], later_failures: [2036]}
