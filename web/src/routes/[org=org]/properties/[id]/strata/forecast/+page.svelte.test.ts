@@ -17,7 +17,7 @@ const base = '/api/v1/orgs/acme/strata-schemes/3';
 function years(closings: number[]): ForecastYear[] {
 	return closings.map((closing, i) => ({
 		n: i + 1, fy: 2025 + i, label: `FY${2025 + i}–${String(26 + i).padStart(2, '0')}`, opening: 100000,
-		levy: i === 0 ? 310000 : 500000 + i, expenditure: i === 2 ? 1071225 : 0, interest: 0, tax: 0, closing,
+		levy: i === 0 ? 310000 : 500000 + i, expenditure: i === 2 ? 1071225 : 0, recorded_works: 0, interest: 0, tax: 0, closing,
 		levy_overridden: i === 0, below_floor: closing < 0, in_window: i < 10
 	}));
 }
@@ -38,7 +38,8 @@ function response(closings: number[], over: Partial<ForecastResponse['forecast']
 			compliance: { pass: window.length === 0, first_failing_fy: window[0] ?? 0, window_failures: window, later_failures: later },
 			smooth_base: 500000,
 			...over
-		}
+		},
+		assets
 	};
 }
 
@@ -47,7 +48,6 @@ const passing = response(Array(12).fill(100000));
 function route(forecast: ForecastResponse, extra = {}) {
 	mockApi({
 		'GET /api/v1/orgs/acme/properties/1': { id: 1, strata_scheme: scheme },
-		[`GET ${base}/assets`]: assets,
 		[`GET ${base}/forecast`]: forecast,
 		...extra
 	});
@@ -61,7 +61,7 @@ beforeEach(() => {
 
 describe('sinking fund forecast', () => {
 	it('prompts writers to set up a forecast without settings', async () => {
-		route({ settings: null, forecast: null });
+		route({ settings: null, forecast: null, assets: [] });
 		render(Page);
 		expect(await screen.findByText('Set the opening balance and assumptions to build the forecast.')).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Set up forecast' })).toBeTruthy();
@@ -69,7 +69,7 @@ describe('sinking fund forecast', () => {
 
 	it('does not offer set-up to read-only users', async () => {
 		signIn({ role: 'bookkeeper', perms: ['property_read'] });
-		route({ settings: null, forecast: null });
+		route({ settings: null, forecast: null, assets: [] });
 		render(Page);
 		await screen.findByText('Set the opening balance and assumptions to build the forecast.');
 		expect(screen.queryByRole('button', { name: 'Set up forecast' })).toBeNull();
@@ -114,6 +114,19 @@ describe('sinking fund forecast', () => {
 		expect(within(first).getByText('adopted')).toBeTruthy();
 		expect(screen.getByRole('table', { name: 'Expenditure forecast' })).toBeTruthy();
 		expect(screen.getByRole('link', { name: 'Print report' }).getAttribute('href')).toBe('/acme/properties/1/strata/forecast/print');
+	});
+
+	it('names the assets from the forecast and shows recorded works', async () => {
+		const r = response(Array(12).fill(100000));
+		r.forecast!.years[0].recorded_works = 800000;
+		r.forecast!.years[0].expenditure = 800000;
+		route(r);
+		render(Page);
+		const table = await screen.findByRole('table', { name: 'Expenditure forecast' });
+		expect(within(table).getByRole('rowheader', { name: 'Roof tiles' })).toBeTruthy();
+		const recorded = within(table).getByRole('row', { name: /Works recorded since the opening balance/ });
+		expect(within(recorded).getByText('$8,000.00')).toBeTruthy();
+		expect(apiMock).not.toHaveBeenCalledWith('GET', `${base}/assets`);
 	});
 
 	it('saves assumptions as basis points and cents', async () => {

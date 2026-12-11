@@ -43,6 +43,9 @@ export type ForecastYear = {
 	opening: number;
 	levy: number;
 	expenditure: number;
+	// recorded_works is the part of expenditure that is actual works
+	// completed after the opening balance date.
+	recorded_works: number;
 	interest: number;
 	tax: number;
 	closing: number;
@@ -57,7 +60,8 @@ export type Compliance = { pass: boolean; first_failing_fy: number; window_failu
 
 export type ForecastResult = { years: ForecastYear[]; items: ForecastItem[]; compliance: Compliance; smooth_base: number };
 
-export type ForecastResponse = { settings: ForecastSettings | null; forecast: ForecastResult | null };
+// assets is the register the forecast was computed from (same snapshot).
+export type ForecastResponse = { settings: ForecastSettings | null; forecast: ForecastResult | null; assets: StrataAsset[] };
 
 export const DEFAULT_FY_START_MONTH = 7;
 

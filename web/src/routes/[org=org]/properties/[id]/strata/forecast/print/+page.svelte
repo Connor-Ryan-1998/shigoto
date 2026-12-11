@@ -13,7 +13,7 @@
 	import CompliancePanel from '../../../../../../../lib/modules/property/strata/CompliancePanel.svelte';
 	import ForecastChart from '../../../../../../../lib/modules/property/strata/ForecastChart.svelte';
 	import ForecastTables from '../../../../../../../lib/modules/property/strata/ForecastTables.svelte';
-	import { fyLabel, MONTHS, type ForecastResponse, type StrataAsset } from '../../../../../../../lib/modules/property/strata/sinkingFund';
+	import { fyLabel, MONTHS, type ForecastResponse } from '../../../../../../../lib/modules/property/strata/sinkingFund';
 	import type { StrataScheme } from '../../../../../../../lib/modules/property/types';
 
 	const org = $derived(page.params.org ?? '');
@@ -25,7 +25,6 @@
 	const prepared = todayLocal();
 
 	let scheme = $state<StrataScheme | null>(null);
-	let assets = $state<StrataAsset[]>([]);
 	let response = $state<ForecastResponse | null>(null);
 	let loaded = $state('');
 	let error = $state('');
@@ -40,13 +39,9 @@
 			if (token !== seq || s !== scope || !canRead) return;
 			const sc = p.strata_scheme;
 			if (sc?.is_treasurer) {
-				const base = `/api/v1/orgs/${org}/strata-schemes/${sc.id}`;
-				const [list, f] = await Promise.all([
-					api<StrataAsset[]>('GET', `${base}/assets`),
-					api<ForecastResponse>('GET', `${base}/forecast`)
-				]);
+				// The forecast carries the register it was computed from.
+				const f = await api<ForecastResponse>('GET', `/api/v1/orgs/${org}/strata-schemes/${sc.id}/forecast`);
 				if (token !== seq || s !== scope) return;
-				assets = list;
 				response = f;
 			}
 			scheme = sc;
@@ -57,11 +52,12 @@
 	}
 	$effect(() => {
 		scope; canRead;
-		untrack(() => { loaded = ''; scheme = null; assets = []; response = null; if (canRead) load(); });
+		untrack(() => { loaded = ''; scheme = null; response = null; if (canRead) load(); });
 		return () => { seq++; };
 	});
 
 	const settings = $derived(response?.settings ?? null);
+	const assets = $derived(response?.assets ?? []);
 	const forecast = $derived(response?.forecast ?? null);
 	const total = $derived(assets.reduce((sum, a) => sum + a.replacement_cost, 0));
 	const basis = $derived(settings && forecast && scheme ? [
@@ -119,7 +115,7 @@
 
 				<CompliancePanel compliance={forecast.compliance} years={forecast.years} floor={settings.floor} />
 
-				<ForecastTables {assets} response={{ settings, forecast }}>
+				<ForecastTables response={{ settings, forecast, assets }} band={10}>
 					{#snippet afterCashflow()}
 						<section aria-labelledby="rp-assets" class="break-inside-avoid">
 							<h3 id="rp-assets" class="mb-2 text-lg font-semibold">Capital asset summary</h3>

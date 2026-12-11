@@ -66,7 +66,7 @@
 	$effect(() => {
 		scope; canRead;
 		untrack(() => {
-			loaded = ''; scheme = null; assets = []; actionError = ''; editorOpen = false; worksOpen = false;
+			loaded = ''; scheme = null; assets = []; actionError = ''; busy = false; editorOpen = false; worksOpen = false;
 			if (canRead) load();
 		});
 		return () => { seq++; };
@@ -82,15 +82,17 @@
 		if (!scheme || busy || !window.confirm(`Delete ${a.description} and its works history?`)) return;
 		const token = seq;
 		busy = true; actionError = '';
+		let deleted = false;
 		try {
 			await api('DELETE', `/api/v1/orgs/${org}/strata-schemes/${scheme.id}/assets/${a.id}`);
-			if (token !== seq) return;
-			load();
+			deleted = true;
 		} catch (e) {
 			if (token === seq) actionError = e instanceof ApiError ? e.message : `Could not delete ${a.description}.`;
 		} finally {
+			// Clear before refreshing: load() starts a new view token.
 			if (token === seq) busy = false;
 		}
+		if (deleted && token === seq) load();
 	}
 </script>
 

@@ -56,19 +56,22 @@ describe('strata asset register', () => {
 		expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
 	});
 
-	it('deletes an asset after confirmation and reloads', async () => {
+	it('deletes an asset after confirmation, reloads and stays usable', async () => {
+		let deleted = false;
 		mockApi({
 			'GET /api/v1/orgs/acme/properties/1': { id: 1, strata_scheme: scheme },
-			[`GET ${base}/assets`]: assets,
+			[`GET ${base}/assets`]: () => (deleted ? [assets[0]] : assets),
 			[`GET ${base}/forecast`]: forecast,
-			[`DELETE ${base}/assets/12`]: null
+			[`DELETE ${base}/assets/12`]: () => { deleted = true; return null; }
 		});
 		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Delete Intercom system' }));
 		expect(confirm).toHaveBeenCalledWith('Delete Intercom system and its works history?');
 		await vi.waitFor(() => expect(apiMock).toHaveBeenCalledWith('DELETE', `${base}/assets/12`));
-		await vi.waitFor(() => expect(apiMock.mock.calls.filter((c) => c[1] === `${base}/assets`).length).toBe(2));
+		await vi.waitFor(() => expect(screen.queryByText('Intercom system', { selector: 'td' })).toBeNull());
+		await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Edit Roof tiles' }) as HTMLButtonElement).disabled).toBe(false));
+		expect((screen.getByRole('button', { name: 'Add asset' }) as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it('keeps the asset when deletion is refused', async () => {

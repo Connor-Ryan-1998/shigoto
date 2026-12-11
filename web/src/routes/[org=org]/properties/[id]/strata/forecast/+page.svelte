@@ -13,7 +13,7 @@
 	import ForecastTables from '../../../../../../lib/modules/property/strata/ForecastTables.svelte';
 	import ForecastSettingsDialog from '../../../../../../lib/modules/property/strata/ForecastSettingsDialog.svelte';
 	import LevyOverridesDialog from '../../../../../../lib/modules/property/strata/LevyOverridesDialog.svelte';
-	import type { ForecastResponse, StrataAsset } from '../../../../../../lib/modules/property/strata/sinkingFund';
+	import type { ForecastResponse } from '../../../../../../lib/modules/property/strata/sinkingFund';
 	import type { StrataScheme } from '../../../../../../lib/modules/property/types';
 
 	const org = $derived(page.params.org ?? '');
@@ -25,7 +25,6 @@
 	const strataHref = $derived(`/${org}/properties/${id}/strata`);
 
 	let scheme = $state<StrataScheme | null>(null);
-	let assets = $state<StrataAsset[]>([]);
 	let response = $state<ForecastResponse | null>(null);
 	let loaded = $state('');
 	let error = $state('');
@@ -43,13 +42,9 @@
 			if (token !== seq || s !== scope || !canRead) return;
 			const sc = p.strata_scheme;
 			if (sc?.is_treasurer) {
-				const base = `/api/v1/orgs/${org}/strata-schemes/${sc.id}`;
-				const [list, f] = await Promise.all([
-					api<StrataAsset[]>('GET', `${base}/assets`),
-					api<ForecastResponse>('GET', `${base}/forecast`)
-				]);
+				// The forecast carries the register it was computed from.
+				const f = await api<ForecastResponse>('GET', `/api/v1/orgs/${org}/strata-schemes/${sc.id}/forecast`);
 				if (token !== seq || s !== scope) return;
-				assets = list;
 				response = f;
 			}
 			scheme = sc;
@@ -61,7 +56,7 @@
 	$effect(() => {
 		scope; canRead;
 		untrack(() => {
-			loaded = ''; scheme = null; assets = []; response = null; notice = ''; settingsOpen = false; leviesOpen = false;
+			loaded = ''; scheme = null; response = null; notice = ''; settingsOpen = false; leviesOpen = false;
 			if (canRead) load();
 		});
 		return () => { seq++; };
@@ -74,6 +69,7 @@
 	}
 
 	const settings = $derived(response?.settings ?? null);
+	const assets = $derived(response?.assets ?? []);
 	const forecast = $derived(response?.forecast ?? null);
 	const lowest = $derived(forecast?.years.reduce((lo, y) => (y.closing < lo.closing ? y : lo), forecast.years[0]) ?? null);
 </script>
@@ -142,7 +138,7 @@
 					<ForecastChart years={forecast.years} />
 				</section>
 
-				<ForecastTables {assets} response={{ settings, forecast }} />
+				<ForecastTables response={{ settings, forecast, assets }} />
 			</div>
 		{/if}
 	</LoadState>

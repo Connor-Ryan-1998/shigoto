@@ -14,13 +14,14 @@ const assets = [
 	{ id: 12, location: 'Electrical', work_type: 'Replace / repair', description: 'Switchboard', life_years: 30, next_due_fy: 2054,
 		replacement_cost: 1192000, cost_updated_on: '2026-01-29', notes: '', overdue: false }
 ];
-const years = Array.from({ length: 10 }, (_, i) => ({
+const years = Array.from({ length: 15 }, (_, i) => ({
 	n: i + 1, fy: 2025 + i, label: `FY${2025 + i}–${String(26 + i).padStart(2, '0')}`, opening: 100000, levy: 500000,
-	expenditure: i === 2 ? 1108718 : 0, interest: 0, tax: 0, closing: 100000, levy_overridden: false, below_floor: false, in_window: true
+	expenditure: i === 2 ? 1108718 : 0, recorded_works: 0, interest: 0, tax: 0, closing: 100000, levy_overridden: false,
+	below_floor: false, in_window: i < 10
 }));
 const forecast: ForecastResponse = {
 	settings: { fy_start_month: 7, opening_balance: 3029000, opening_as_at: '2025-09-30', inflation_bp: 350, interest_bp: 200,
-		tax_bp: 3000, horizon_years: 10, floor: 0, levy_method: 'smooth', overrides: [] },
+		tax_bp: 3000, horizon_years: 15, floor: 0, levy_method: 'smooth', overrides: [] },
 	forecast: {
 		years,
 		items: [
@@ -29,7 +30,8 @@ const forecast: ForecastResponse = {
 		],
 		compliance: { pass: true, first_failing_fy: 0, window_failures: [], later_failures: [] },
 		smooth_base: 500000
-	}
+	},
+	assets
 };
 const base = '/api/v1/orgs/acme/strata-schemes/3';
 
@@ -40,7 +42,6 @@ beforeEach(() => {
 	signIn();
 	mockApi({
 		'GET /api/v1/orgs/acme/properties/1': { id: 1, strata_scheme: scheme },
-		[`GET ${base}/assets`]: assets,
 		[`GET ${base}/forecast`]: forecast
 	});
 });
@@ -67,7 +68,7 @@ describe('sinking fund forecast report', () => {
 		expect(value('Tax on interest')).toBe('30%');
 		expect(value('GST')).toBe('Included');
 		expect(value('Levy method')).toBe('Smooth, inflation-linked');
-		expect(value('Forecast period')).toBe('FY2025–26 to FY2034–35 (10 years)');
+		expect(value('Forecast period')).toBe('FY2025–26 to FY2039–40 (15 years)');
 	});
 
 	it('lists every register item in the asset summary with a total', async () => {
@@ -76,6 +77,19 @@ describe('sinking fund forecast report', () => {
 		expect(within(table).getByText('Switchboard')).toBeTruthy();
 		expect(within(table).getByText('FY2054–55')).toBeTruthy();
 		expect(within(table).getByText('$21,920.00')).toBeTruthy();
+	});
+
+	it('splits the year schedules into printable bands of ten years', async () => {
+		render(Page);
+		await screen.findByRole('table', { name: 'Capital asset summary' });
+		for (const name of ['Expenditure forecast, FY2025–26 to FY2034–35', 'Expenditure forecast, FY2035–36 to FY2039–40',
+			'Levy forecast, FY2025–26 to FY2034–35', 'Levy forecast, FY2035–36 to FY2039–40']) {
+			expect(screen.getByRole('table', { name })).toBeTruthy();
+		}
+		const later = screen.getByRole('table', { name: 'Expenditure forecast, FY2035–36 to FY2039–40' });
+		expect(within(later).getAllByRole('columnheader').map((h) => h.textContent?.trim()).slice(2)).toEqual([
+			'FY2035–36', 'FY2036–37', 'FY2037–38', 'FY2038–39', 'FY2039–40']);
+		expect(within(later).getByRole('rowheader', { name: 'Roof tiles' })).toBeTruthy();
 	});
 
 	it('states the assumptions', async () => {
@@ -101,8 +115,7 @@ describe('sinking fund forecast report', () => {
 	it('links back to set up a forecast that has no settings', async () => {
 		mockApi({
 			'GET /api/v1/orgs/acme/properties/1': { id: 1, strata_scheme: scheme },
-			[`GET ${base}/assets`]: assets,
-			[`GET ${base}/forecast`]: { settings: null, forecast: null }
+			[`GET ${base}/forecast`]: { settings: null, forecast: null, assets: [] }
 		});
 		render(Page);
 		const link = await screen.findByRole('link', { name: 'Set up the forecast first' });
