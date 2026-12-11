@@ -95,12 +95,13 @@ func YearOneFY(asAt time.Time, fyStartMonth int) int {
 	return asAt.Year() - 1
 }
 
-// FYLabel names an FY: "2025–26", or "2025" for calendar-year schemes.
+// FYLabel names an FY the way the rest of the app does: "FY2025–26", or
+// "FY2025" for calendar-year schemes.
 func FYLabel(fy, fyStartMonth int) string {
 	if fyStartMonth == 1 {
-		return strconv.Itoa(fy)
+		return "FY" + strconv.Itoa(fy)
 	}
-	return fmt.Sprintf("%d–%02d", fy, (fy+1)%100)
+	return fmt.Sprintf("FY%d–%02d", fy, (fy+1)%100)
 }
 
 // Forecast computes the cash flow, per-item schedules, levies and

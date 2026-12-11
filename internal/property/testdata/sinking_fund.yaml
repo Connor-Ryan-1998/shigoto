@@ -43,19 +43,19 @@
   settings: {fy_start_month: 7, opening: 0, as_at: "2025-06-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
              horizon: 10, floor: 0, method: smooth}
   assets: []
-  want: {year_one_fy: 2024, labels: ["2024–25", "2025–26"]}
+  want: {year_one_fy: 2024, labels: ["FY2024–25", "FY2025–26"]}
 
 - name: as-at on fy boundary, first day of the year
   settings: {fy_start_month: 7, opening: 0, as_at: "2025-07-01", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
              horizon: 10, floor: 0, method: smooth}
   assets: []
-  want: {year_one_fy: 2025, labels: ["2025–26", "2026–27"]}
+  want: {year_one_fy: 2025, labels: ["FY2025–26", "FY2026–27"]}
 
 - name: calendar fy labels
   settings: {fy_start_month: 1, opening: 0, as_at: "2025-09-30", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
              horizon: 10, floor: 0, method: smooth}
   assets: []
-  want: {year_one_fy: 2025, labels: ["2025", "2026"]}
+  want: {year_one_fy: 2025, labels: ["FY2025", "FY2026"]}
 
 - name: smooth finds lowest base
   settings: {fy_start_month: 7, opening: 0, as_at: "2025-09-30", inflation_bp: 350, interest_bp: 0, tax_bp: 0,
