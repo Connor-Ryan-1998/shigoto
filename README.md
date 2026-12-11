@@ -15,6 +15,7 @@ Australian businesses. One Go binary, an embedded Svelte UI and PostgreSQL.
 ## Features
 
 - **Property management:** properties, leases, recurring rent, arrears and rental tax reports.
+- **Strata treasurer tools:** a scheme's sinking fund asset register, a 10–30 year forecast with a 10-year funding check and suggested levies, and a printable report.
 - **Tenant portal:** rent statements, receipts and repair requests with photos, video and visit consent.
 - **Timesheets and quotes:** projects, tasks, billable hours, labour/material quotes and project costs.
 - **Invoicing:** GST-aware invoices, PDFs, manual payments and optional Stripe collection.

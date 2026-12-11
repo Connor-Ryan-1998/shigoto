@@ -3,10 +3,13 @@
 	// sinking fund report: the cash flow summary, expenditure by item by year,
 	// and the levy forecast (per item for accrual; the levy schedule for
 	// smooth). Shared by the forecast page and its print view.
+	import type { Snippet } from 'svelte';
 	import { money } from '../../../format';
 	import type { ForecastResponse, StrataAsset } from './sinkingFund';
 
-	let { assets, response }: { assets: StrataAsset[]; response: ForecastResponse } = $props();
+	// afterCashflow renders between the cash flow summary and the
+	// expenditure forecast (the report's asset summary goes there).
+	let { assets, response, afterCashflow }: { assets: StrataAsset[]; response: ForecastResponse; afterCashflow?: Snippet } = $props();
 
 	const forecast = $derived(response.forecast!);
 	const years = $derived(forecast.years);
@@ -51,6 +54,8 @@
 			</table>
 		</div>
 	</section>
+
+	{@render afterCashflow?.()}
 
 	<section aria-labelledby="fc-expenditure" class="break-inside-avoid">
 		<h3 id="fc-expenditure" class="mb-2 text-lg font-semibold">Expenditure forecast</h3>

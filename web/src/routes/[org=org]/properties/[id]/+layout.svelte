@@ -43,10 +43,13 @@
 	const title = $derived(propertyHeader.key === key && propertyHeader.name ? propertyHeader.name : 'Property');
 </script>
 
+<!-- Navigation chrome; printable pages (the forecast report) carry their own heading. -->
+<div class="print:hidden">
 <PageHeader {title} back={{ href: `/${org}/properties`, label: 'Back to properties' }} />
 <nav aria-label="Property sections" class="tabs tabs-border mb-4">
 	{#each sections as s (s.href)}
 		<a class={['tab', current(s.href) && 'tab-active']} href={s.href} aria-current={current(s.href) ? 'page' : undefined}>{s.label}</a>
 	{/each}
 </nav>
+</div>
 {@render children()}
