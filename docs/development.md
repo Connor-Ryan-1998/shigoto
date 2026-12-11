@@ -425,6 +425,15 @@ real API usage. Upload fictional documents only. The indexer runs with the
 scheduler (on by default in Compose). Rerunning `populate-sbx` deletes the
 sandbox's strata documents and everything read from them.
 
+#### Sinking fund in the sandbox
+
+Garden Terrace also has a sinking fund asset register of eight items, with due
+years relative to the day you populate. The intercom is overdue, the switchboard
+falls beyond the 15-year horizon, and the gardens have one recorded work. It also
+has forecast settings with the current year's levy adopted, so the Treasurer
+card's Asset register and Sinking fund forecast pages open with data. No model
+is needed. Rerunning `populate-sbx` replaces the register, works and forecast.
+
 ## Money and GST rounding
 
 All money is represented in cents as `int64`. GST is calculated per invoice or expense line and rounded half away from zero to the cent. The rounding rule for n/d is: for n≥0, use (2n+d)/(2d); for n<0, negate, compute, and negate the result. This ensures that 0.5 cents rounds away from zero in both directions.

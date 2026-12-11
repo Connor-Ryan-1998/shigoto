@@ -122,7 +122,7 @@ func seedProperties(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time
 	}
 	if main {
 		// properties is River Cottage, Garden Terrace, Market Studio, Previous Home.
-		if err := seedStrata(ctx, tx, orgID, properties[1], vacant, properties[2]); err != nil {
+		if err := seedStrata(ctx, tx, orgID, today, properties[1], vacant, properties[2]); err != nil {
 			return nil, err
 		}
 	}
@@ -132,7 +132,7 @@ func seedProperties(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time
 // seedStrata adds two example strata schemes: one shared by two lots with
 // every executive position held (one lot owner can hold them all in QLD),
 // and one single-lot scheme with only the secretary position held.
-func seedStrata(ctx context.Context, tx pgx.Tx, orgID int64, terrace, vacant, studio property.Property) error {
+func seedStrata(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, terrace, vacant, studio property.Property) error {
 	examples := []struct {
 		scheme     property.StrataScheme
 		properties []property.Property
@@ -151,6 +151,53 @@ func seedStrata(ctx context.Context, tx pgx.Tx, orgID int64, terrace, vacant, st
 				return err
 			}
 		}
+		if s.IsTreasurer {
+			if err := seedSinkingFund(ctx, tx, orgID, s.ID, today); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// seedSinkingFund gives a treasurer scheme an asset register (one item
+// overdue, one due beyond the 15-year horizon), one recorded work, and
+// forecast settings with the current year's levy already adopted. Due years
+// are relative to today's FY so the example stays current.
+func seedSinkingFund(ctx context.Context, tx pgx.Tx, orgID, schemeID int64, today time.Time) error {
+	y1 := property.YearOneFY(today, property.DefaultFYStartMonth)
+	assets := []property.StrataAsset{
+		{Location: "Roof", WorkType: "Repair", Description: "Roof membrane and flashings (progressive)", LifeYears: 25, NextDueFY: y1 + 8, ReplacementCost: 3800000},
+		{Location: "External", WorkType: "Repaint", Description: "Paint external surfaces", LifeYears: 12, NextDueFY: y1 + 3, ReplacementCost: 2450000},
+		{Location: "Security", WorkType: "Replace / repair", Description: "Intercom system", LifeYears: 15, NextDueFY: y1 - 1, ReplacementCost: 420000,
+			Notes: "Handsets failing; quotes requested."},
+		{Location: "Siteworks", WorkType: "Repair", Description: "Driveways, pathways and pavements", LifeYears: 20, NextDueFY: y1 + 11, ReplacementCost: 680000},
+		{Location: "Electrical", WorkType: "Replace", Description: "Lighting fixtures (progressive)", LifeYears: 6, NextDueFY: y1 + 2, ReplacementCost: 260000},
+		{Location: "Siteworks", WorkType: "Rejuvenate", Description: "Gardens and grounds", LifeYears: 5, NextDueFY: y1 + 1, ReplacementCost: 180000},
+		{Location: "General Allowances", WorkType: "Repair", Description: "Plumbing / pipework (allowance)", LifeYears: 5, NextDueFY: y1, ReplacementCost: 240000},
+		{Location: "Electrical", WorkType: "Replace / repair", Description: "Switchboard", LifeYears: 30, NextDueFY: y1 + 20, ReplacementCost: 1450000},
+	}
+	var gardens int64
+	for _, a := range assets {
+		created, err := property.CreateStrataAsset(ctx, tx, orgID, schemeID, a)
+		if err != nil {
+			return err
+		}
+		if a.Description == "Gardens and grounds" {
+			gardens = created.ID
+		}
+	}
+	// Completed four FYs ago, so a five-year life rolls to next FY.
+	if _, _, err := property.RecordStrataAssetWork(ctx, tx, orgID, schemeID, gardens, property.StrataAssetWork{
+		CompletedOn: time.Date(y1-4, time.September, 15, 0, 0, 0, 0, time.UTC), ActualCost: 165000, Note: "Replanted front beds.",
+	}); err != nil {
+		return err
+	}
+	_, err := property.PutStrataForecastSettings(ctx, tx, orgID, schemeID, property.StrataForecastSettings{
+		FYStartMonth: property.DefaultFYStartMonth, OpeningBalance: 4200000,
+		OpeningAsAt: time.Date(y1, time.July, 1, 0, 0, 0, 0, time.UTC),
+		InflationBP: 350, InterestBP: 200, TaxBP: 3000, HorizonYears: 15, Method: property.LevySmooth,
+		Overrides: map[int]core.Cents{y1: 600000},
+	})
+	return err
 }

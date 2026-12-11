@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"shigoto/internal/property"
 	"shigoto/internal/storage"
 	"shigoto/internal/testkit"
 )
@@ -269,5 +270,32 @@ func TestPopulateResetsStrataDocuments(t *testing.T) {
 	}
 	if got := count(t, e.Pool, `SELECT count(*) FROM strata_documents WHERE id=$1`, kept.ID); got != 1 {
 		t.Fatal("unrelated strata document disappeared")
+	}
+}
+
+// A sandbox scheme's asset register, works and forecast must not block
+// rerunning populate-sbx; an unrelated org's register is untouched.
+func TestPopulateResetsStrataAssets(t *testing.T) {
+	e := testkit.New(t)
+	populateTest(t, e.Pool)
+	other := e.Org("unrelated")
+	otherScheme := e.StrataScheme(other, testkit.Positions(false, false, true))
+	kept, err := property.CreateStrataAsset(e.Ctx, e.Pool, other.ID, otherScheme.ID, property.StrataAsset{
+		Location: "Roof", WorkType: "Repair", Description: "Gutters", LifeYears: 25, NextDueFY: 2033, ReplacementCost: 526800})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := count(t, e.Pool, `SELECT count(*) FROM strata_assets`)
+
+	result := populateTest(t, e.Pool)
+
+	if got := count(t, e.Pool, `SELECT count(*) FROM strata_assets`); got != before {
+		t.Errorf("strata_assets = %d after repopulating, want %d", got, before)
+	}
+	if got := count(t, e.Pool, `SELECT count(*) FROM strata_assets WHERE id=$1`, kept.ID); got != 1 {
+		t.Error("unrelated strata asset disappeared")
+	}
+	if got := count(t, e.Pool, `SELECT count(*) FROM strata_assets WHERE org_id=$1`, result.Orgs[0].ID); got < 8 {
+		t.Errorf("repopulated sandbox has %d assets, want at least 8", got)
 	}
 }

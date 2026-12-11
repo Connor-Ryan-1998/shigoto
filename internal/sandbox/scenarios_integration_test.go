@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"shigoto/internal/auth"
+	"shigoto/internal/core"
+	"shigoto/internal/property"
 	"shigoto/internal/storage"
 	"shigoto/internal/testkit"
 )
@@ -46,6 +49,12 @@ func TestPopulateScenarios(t *testing.T) {
 		"shared strata scheme":   `SELECT count(*) FROM (SELECT strata_scheme_id FROM properties WHERE org_id=$1 AND strata_scheme_id IS NOT NULL GROUP BY 1 HAVING count(*) > 1) s`,
 		"all strata positions":   `SELECT count(*) FROM strata_schemes WHERE org_id=$1 AND is_chairperson AND is_secretary AND is_treasurer`,
 		"unlinked properties":    `SELECT count(*) FROM properties WHERE org_id=$1 AND strata_scheme_id IS NULL`,
+		"strata assets":          `SELECT count(*) FROM strata_assets WHERE org_id=$1`,
+		"strata forecast":        `SELECT count(*) FROM strata_forecasts WHERE org_id=$1`,
+		"strata asset works":     `SELECT count(*) FROM strata_asset_works WHERE org_id=$1`,
+		"overdue strata asset": `SELECT count(*) FROM strata_assets a JOIN strata_forecasts f ON f.scheme_id=a.scheme_id
+			WHERE a.org_id=$1 AND a.next_due_fy < extract(year FROM f.opening_as_at)::int
+				- CASE WHEN extract(month FROM f.opening_as_at) < f.fy_start_month THEN 1 ELSE 0 END`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			args := []any{main}
@@ -55,6 +64,9 @@ func TestPopulateScenarios(t *testing.T) {
 			}
 			if name == "invoice pagination" {
 				min = 60
+			}
+			if name == "strata assets" {
+				min = 8
 			}
 			if got := count(t, pool, query, args...); got < min {
 				t.Fatalf("got %d, want at least %d", got, min)
@@ -234,5 +246,42 @@ func TestPopulateRefusesExternalRecord(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM invoices`); n != before {
 		t.Fatal("failed reset changed invoices")
+	}
+}
+
+// The sandbox's treasurer scheme has a register and forecast settings that
+// produce a compliant smooth forecast, so the forecast screen has data.
+func TestSandboxForecastComputes(t *testing.T) {
+	e := testkit.New(t)
+	result := populateTest(t, e.Pool)
+	org := result.Orgs[0].ID
+	var scheme int64
+	if err := e.Pool.QueryRow(e.Ctx, `SELECT id FROM strata_schemes WHERE org_id=$1 AND name='Garden Terrace Body Corporate'`, org).Scan(&scheme); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := property.GetStrataForecastSettings(e.Ctx, e.Pool, org, scheme)
+	if err != nil || settings == nil {
+		t.Fatalf("settings = %v, %v", settings, err)
+	}
+	assets, err := property.ListStrataAssets(e.Ctx, e.Pool, org, scheme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := make([]property.ForecastAsset, len(assets))
+	for i, a := range assets {
+		in[i] = property.ForecastAsset{ID: a.ID, LifeYears: a.LifeYears, NextDueFY: a.NextDueFY, Cost: a.ReplacementCost}
+	}
+	got := property.Forecast(property.ForecastSettings{FYStartMonth: settings.FYStartMonth, OpeningBalance: settings.OpeningBalance,
+		OpeningAsAt: settings.OpeningAsAt, InflationBP: settings.InflationBP, InterestBP: settings.InterestBP, TaxBP: settings.TaxBP,
+		HorizonYears: settings.HorizonYears, Floor: settings.Floor, Method: settings.Method, Overrides: settings.Overrides}, in)
+	if len(got.Years) != 15 || settings.Method != property.LevySmooth || !got.Compliance.Pass {
+		t.Fatalf("years %d, method %s, compliance %+v", len(got.Years), settings.Method, got.Compliance)
+	}
+	beyond := false
+	for _, it := range got.Items {
+		beyond = beyond || !slices.ContainsFunc(it.Expenditure, func(c core.Cents) bool { return c != 0 })
+	}
+	if !beyond {
+		t.Error("no sandbox asset falls due beyond the horizon")
 	}
 }
