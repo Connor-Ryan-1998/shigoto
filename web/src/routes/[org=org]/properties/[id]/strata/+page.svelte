@@ -69,7 +69,7 @@
 					<div class="grid gap-4 lg:grid-cols-3">
 						{#if scheme.is_chairperson}<ChairpersonCard {org} {scheme} />{/if}
 						{#if scheme.is_secretary}<SecretaryCard {org} {scheme} />{/if}
-						{#if scheme.is_treasurer}<TreasurerCard {org} {scheme} />{/if}
+						{#if scheme.is_treasurer}<TreasurerCard {org} {scheme} strataHref={`${details}/strata`} />{/if}
 					</div>
 					{#if scheme.is_chairperson || scheme.is_treasurer}<DocumentsCard {org} {scheme} {canWrite} />{/if}
 				{/if}

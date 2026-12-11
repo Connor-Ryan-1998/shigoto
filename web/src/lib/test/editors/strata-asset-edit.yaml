@@ -1,0 +1,21 @@
+id: strata-asset-edit
+component: StrataAssetDialog
+props:
+  open: true
+  org: acme
+  schemeId: 3
+  fyStartMonth: 7
+  yearOne: 2026
+  asset: {id: 11, location: Roof, work_type: Repair, description: Roof tiles, life_years: 25, next_due_fy: 2033,
+          replacement_cost: 2326700, cost_updated_on: "2026-01-29", notes: "", overdue: false}
+callbacks: [onsaved]
+fill: {Description: Roof tiles and ridge capping, Replacement cost ($): "24000"}
+submit: Save asset
+request: PUT /api/v1/orgs/acme/strata-schemes/3/assets/11
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

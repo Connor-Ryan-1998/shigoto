@@ -1,0 +1,14 @@
+id: strata-asset-new
+component: StrataAssetDialog
+props: {open: true, org: acme, schemeId: 3, asset: null, fyStartMonth: 7, yearOne: 2026}
+callbacks: [onsaved]
+fill: {Location: Roof, Work type: Repair, Description: Gutters, Life (years): "25", Next due: "2033", Replacement cost ($): "5268"}
+submit: Save asset
+request: POST /api/v1/orgs/acme/strata-schemes/3/assets
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

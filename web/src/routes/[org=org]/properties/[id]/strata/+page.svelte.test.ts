@@ -31,6 +31,14 @@ describe('strata tab', () => {
 		expect(screen.getByText('The assistant is not configured.')).toBeTruthy();
 	});
 
+	it('links the treasurer to the asset register and forecast', async () => {
+		mockApi({ [`GET ${base}/1`]: prop(1, 'Cottage', scheme({ is_treasurer: true })), ...docs() });
+		render(Page);
+		await screen.findByRole('heading', { name: 'Harbour View CTS' });
+		expect(screen.getByRole('link', { name: 'Asset register' }).getAttribute('href')).toBe('/acme/properties/1/strata/assets');
+		expect(screen.getByRole('link', { name: 'Sinking fund forecast' }).getAttribute('href')).toBe('/acme/properties/1/strata/forecast');
+	});
+
 	it('renders all three when every position is held', async () => {
 		mockApi({ [`GET ${base}/1`]: prop(1, 'Cottage', scheme({ is_chairperson: true, is_secretary: true, is_treasurer: true })), ...docs() });
 		render(Page);

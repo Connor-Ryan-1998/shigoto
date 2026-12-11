@@ -30,8 +30,12 @@ import PortalDocumentPage from '../../routes/portal/[org]/documents/[id]/+page.s
 import WelcomeDialog from '../modules/clients/WelcomeDialog.svelte';
 import ChecklistItemDialog from '../modules/clients/ChecklistItemDialog.svelte';
 import StrataDocumentDialog from '../modules/property/strata/StrataDocumentDialog.svelte';
+import StrataAssetDialog from '../modules/property/strata/StrataAssetDialog.svelte';
+import StrataWorksDialog from '../modules/property/strata/StrataWorksDialog.svelte';
 
 export const components = {
+	StrataAssetDialog,
+	StrataWorksDialog,
 	PortalDocumentPage,
 	ChecklistItemDialog,
 	WelcomeDialog,

@@ -1,0 +1,21 @@
+id: strata-asset-works
+component: StrataWorksDialog
+props:
+  open: true
+  org: acme
+  schemeId: 3
+  asset: {id: 12, location: Security, work_type: Replace / repair, description: Intercom system, life_years: 15,
+          next_due_fy: 2024, replacement_cost: 280000, cost_updated_on: "2026-01-29", notes: "", overdue: true}
+callbacks: [onsaved]
+api: {GET /api/v1/orgs/acme/strata-schemes/3/assets/12/works: []}
+ready: No works recorded yet.
+fill: {Completed on: "2026-08-01", Actual cost ($): "3000", Note: Replaced handsets}
+submit: Record works
+request: POST /api/v1/orgs/acme/strata-schemes/3/assets/12/works
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true
