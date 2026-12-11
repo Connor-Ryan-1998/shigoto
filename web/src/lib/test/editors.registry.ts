@@ -32,10 +32,14 @@ import ChecklistItemDialog from '../modules/clients/ChecklistItemDialog.svelte';
 import StrataDocumentDialog from '../modules/property/strata/StrataDocumentDialog.svelte';
 import StrataAssetDialog from '../modules/property/strata/StrataAssetDialog.svelte';
 import StrataWorksDialog from '../modules/property/strata/StrataWorksDialog.svelte';
+import ForecastSettingsDialog from '../modules/property/strata/ForecastSettingsDialog.svelte';
+import LevyOverridesDialog from '../modules/property/strata/LevyOverridesDialog.svelte';
 
 export const components = {
 	StrataAssetDialog,
 	StrataWorksDialog,
+	ForecastSettingsDialog,
+	LevyOverridesDialog,
 	PortalDocumentPage,
 	ChecklistItemDialog,
 	WelcomeDialog,

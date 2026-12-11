@@ -34,3 +34,19 @@
 - {name: parseQuantityMilli rejects -0, fn: parseQuantityMilli, in: "-0", want: null}
 - {name: parseQuantityMilli rejects over server bound, fn: parseQuantityMilli, in: "20000.5", want: null}
 - {name: parseQuantityMilli accepts exactly the server bound, fn: parseQuantityMilli, in: "10000", want: 10000000}
+
+# Percentages as integer basis points (350 = 3.5%), parsed without floats.
+- {name: parseBasisPoints whole percent, fn: parseBasisPoints, in: "30", want: 3000}
+- {name: parseBasisPoints one decimal, fn: parseBasisPoints, in: "3.5", want: 350}
+- {name: parseBasisPoints two decimals, fn: parseBasisPoints, in: "2.25", want: 225}
+- {name: parseBasisPoints trims a percent sign, fn: parseBasisPoints, in: " 3.5% ", want: 350}
+- {name: parseBasisPoints zero, fn: parseBasisPoints, in: "0", want: 0}
+- {name: parseBasisPoints one hundred, fn: parseBasisPoints, in: "100", want: 10000}
+- {name: parseBasisPoints rejects over one hundred, fn: parseBasisPoints, in: "100.01", want: null}
+- {name: parseBasisPoints rejects three decimals, fn: parseBasisPoints, in: "3.125", want: null}
+- {name: parseBasisPoints rejects negative, fn: parseBasisPoints, in: "-1", want: null}
+- {name: parseBasisPoints rejects empty, fn: parseBasisPoints, in: "", want: null}
+- {name: parseBasisPoints rejects bare point, fn: parseBasisPoints, in: "3.", want: null}
+- {name: percent drops trailing zeros, fn: percent, in: 350, want: "3.5%"}
+- {name: percent whole, fn: percent, in: 3000, want: "30%"}
+- {name: percent two decimals, fn: percent, in: 225, want: "2.25%"}

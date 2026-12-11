@@ -111,3 +111,21 @@ export function minutes(m: number): string {
 	const mins = abs % 60;
 	return `${sign}${hours}h ${String(mins).padStart(2, '0')}m`;
 }
+
+// parseBasisPoints parses a percentage from 0 to 100 with up to two decimal
+// places ("3.5" or "3.5%") into integer basis points (350), by string
+// splitting rather than float maths. Returns null for anything else.
+export function parseBasisPoints(input: string): number | null {
+	const s = input.trim().replace(/%$/, '').trim();
+	const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(s);
+	if (!m) return null;
+	const bp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+	return bp <= 10000 ? bp : null;
+}
+
+// percent shows basis points as a percentage without trailing zeros.
+export function percent(bp: number): string {
+	const whole = Math.trunc(bp / 100);
+	const frac = String(bp % 100).padStart(2, '0').replace(/0+$/, '');
+	return `${whole}${frac ? `.${frac}` : ''}%`;
+}

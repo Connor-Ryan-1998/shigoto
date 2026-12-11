@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { date, minutes, money, parseCents, parseQuantityMilli, todayLocal } from './format';
+import { date, minutes, money, parseBasisPoints, parseCents, parseQuantityMilli, percent, todayLocal } from './format';
 import { loadTable } from './test/table';
 import source from './testdata/format.yaml?raw';
 
 type Case = { name: string; fn: keyof typeof fns; in: string | number; want: string | number | null };
-const fns = { money, date, minutes, parseCents, parseQuantityMilli } as const;
+const fns = { money, date, minutes, parseCents, parseQuantityMilli, parseBasisPoints, percent } as const;
 const file = 'lib/testdata/format.yaml';
 
 describe(file, () => {

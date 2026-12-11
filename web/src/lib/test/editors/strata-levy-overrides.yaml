@@ -1,0 +1,19 @@
+id: strata-levy-overrides
+component: LevyOverridesDialog
+props:
+  open: true
+  org: acme
+  schemeId: 3
+  settings: {fy_start_month: 7, opening_balance: 3029000, opening_as_at: "2025-09-30", inflation_bp: 350, interest_bp: 200,
+             tax_bp: 3000, horizon_years: 10, floor: 0, levy_method: smooth, overrides: []}
+callbacks: [onsaved]
+fill: {FY2025–26 levy ($): "3,100"}
+submit: Save levies
+request: PUT /api/v1/orgs/acme/strata-schemes/3/forecast
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

@@ -1,0 +1,14 @@
+id: strata-forecast-settings
+component: ForecastSettingsDialog
+props: {open: true, org: acme, schemeId: 3, settings: null}
+callbacks: [onsaved]
+fill: {Opening balance ($): "30,290", Balance as at: "2025-09-30", Building cost inflation (%): "3.5"}
+submit: Save settings
+request: PUT /api/v1/orgs/acme/strata-schemes/3/forecast
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true
