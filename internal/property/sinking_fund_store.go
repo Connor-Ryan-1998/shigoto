@@ -42,6 +42,10 @@ type StrataForecastSettings struct {
 // DefaultFYStartMonth is July, used until a scheme saves forecast settings.
 const DefaultFYStartMonth = 7
 
+// maxSinkingFundCents bounds every amount ($1bn, the server's usual money
+// bound) so forecast sums stay far from int64 overflow.
+const maxSinkingFundCents = 100_000_000_000
+
 // requireScheme returns core.ErrNotFound unless scheme schemeID is orgID's.
 func requireScheme(ctx context.Context, q core.Querier, orgID, schemeID int64) error {
 	var ok bool
@@ -70,8 +74,8 @@ func normaliseStrataAsset(a StrataAsset) (StrataAsset, error) {
 		return a, invalid("life_years must be 1 to 100")
 	case a.NextDueFY < 1900 || a.NextDueFY > 2200:
 		return a, invalid("next_due_fy must be 1900 to 2200")
-	case a.ReplacementCost < 0:
-		return a, invalid("replacement_cost must not be negative")
+	case a.ReplacementCost < 0 || a.ReplacementCost > maxSinkingFundCents:
+		return a, invalid("replacement_cost must be $0 to $1,000,000,000")
 	}
 	return a, nil
 }
@@ -191,16 +195,17 @@ func ListStrataAssetWorks(ctx context.Context, q core.Querier, orgID, schemeID, 
 	return out, rows.Err()
 }
 
-// RecordStrataAssetWork stores a completed work and rolls the asset's next
-// due FY to the completion's FY plus its life, using the scheme's FY start
-// month (July until settings are saved).
+// RecordStrataAssetWork stores a completed work and, when it is the asset's
+// latest completion, rolls the next due FY to the completion's FY plus the
+// asset's life, using the scheme's FY start month (July until settings are
+// saved).
 func RecordStrataAssetWork(ctx context.Context, q core.Querier, orgID, schemeID, assetID int64, w StrataAssetWork) (StrataAssetWork, StrataAsset, error) {
 	w.Note = strings.TrimSpace(w.Note)
 	switch {
 	case w.CompletedOn.IsZero():
 		return StrataAssetWork{}, StrataAsset{}, invalid("completed_on is required")
-	case w.ActualCost < 0:
-		return StrataAssetWork{}, StrataAsset{}, invalid("actual_cost must not be negative")
+	case w.ActualCost < 0 || w.ActualCost > maxSinkingFundCents:
+		return StrataAssetWork{}, StrataAsset{}, invalid("actual_cost must be $0 to $1,000,000,000")
 	}
 	a, err := requireAsset(ctx, q, orgID, schemeID, assetID)
 	if err != nil {
@@ -216,9 +221,17 @@ func RecordStrataAssetWork(ctx context.Context, q core.Querier, orgID, schemeID,
 	if err != nil {
 		return StrataAssetWork{}, StrataAsset{}, err
 	}
-	a, err = scanStrataAsset(q.QueryRow(ctx, `UPDATE strata_assets SET next_due_fy = $3 WHERE org_id = $1 AND id = $2 RETURNING `+strataAssetColumns,
-		orgID, assetID, YearOneFY(w.CompletedOn, month)+a.LifeYears))
-	return created, a, err
+	// Only the latest completion sets the schedule, so backfilling older
+	// history never moves the next due year backwards.
+	rolled, err := scanStrataAsset(q.QueryRow(ctx, `
+		UPDATE strata_assets SET next_due_fy = $3 WHERE org_id = $1 AND id = $2
+			AND NOT EXISTS (SELECT 1 FROM strata_asset_works WHERE asset_id = $2 AND completed_on > $4)
+		RETURNING `+strataAssetColumns,
+		orgID, assetID, YearOneFY(w.CompletedOn, month)+a.LifeYears, w.CompletedOn))
+	if errors.Is(err, core.ErrNotFound) {
+		return created, a, nil
+	}
+	return created, rolled, err
 }
 
 // DeleteStrataAssetWork removes a works record; the asset's next due FY is
@@ -251,13 +264,15 @@ func validateForecastSettings(s StrataForecastSettings) error {
 		return invalid("tax must be 0%% to 100%%")
 	case s.HorizonYears < 10 || s.HorizonYears > 30:
 		return invalid("horizon_years must be 10 to 30")
-	case s.Floor < 0:
-		return invalid("floor must not be negative")
+	case s.OpeningBalance < -maxSinkingFundCents || s.OpeningBalance > maxSinkingFundCents:
+		return invalid("opening_balance must be within $1,000,000,000")
+	case s.Floor < 0 || s.Floor > maxSinkingFundCents:
+		return invalid("floor must be $0 to $1,000,000,000")
 	case s.Method != LevySmooth && s.Method != LevyAccrual:
 		return invalid(`levy_method must be "smooth" or "accrual"`)
 	}
 	for fy, amount := range s.Overrides {
-		if fy < 1900 || fy > 2200 || amount < 0 {
+		if fy < 1900 || fy > 2200 || amount < 0 || amount > maxSinkingFundCents {
 			return invalid("each levy override needs a year 1900 to 2200 and a non-negative amount")
 		}
 	}
@@ -332,4 +347,56 @@ func PutStrataForecastSettings(ctx context.Context, q core.Querier, orgID, schem
 		return StrataForecastSettings{}, err
 	}
 	return *saved, nil
+}
+
+// StrataForecast is a computed forecast with the exact inputs it used.
+type StrataForecast struct {
+	Settings StrataForecastSettings
+	Assets   []StrataAsset
+	Result   ForecastResult
+}
+
+// ComputeStrataForecast loads the scheme's settings, register and the
+// works completed after the opening balance date, and computes the
+// forecast; nil when no settings are saved. Run it on one snapshot (a
+// repeatable-read transaction) so the inputs agree with each other.
+func ComputeStrataForecast(ctx context.Context, q core.Querier, orgID, schemeID int64) (*StrataForecast, error) {
+	settings, err := GetStrataForecastSettings(ctx, q, orgID, schemeID)
+	if err != nil || settings == nil {
+		return nil, err
+	}
+	assets, err := ListStrataAssets(ctx, q, orgID, schemeID)
+	if err != nil {
+		return nil, err
+	}
+	recorded := map[int]core.Cents{}
+	rows, err := q.Query(ctx, `
+		SELECT w.completed_on, w.actual_cost FROM strata_asset_works w
+		JOIN strata_assets a ON a.id = w.asset_id AND a.org_id = w.org_id
+		WHERE a.org_id = $1 AND a.scheme_id = $2 AND w.completed_on > $3`, orgID, schemeID, settings.OpeningAsAt)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var on time.Time
+		var cost core.Cents
+		if err := rows.Scan(&on, &cost); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		recorded[YearOneFY(on, settings.FYStartMonth)] += cost
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	in := make([]ForecastAsset, len(assets))
+	for i, a := range assets {
+		in[i] = ForecastAsset{ID: a.ID, LifeYears: a.LifeYears, NextDueFY: a.NextDueFY, Cost: a.ReplacementCost}
+	}
+	res := Forecast(ForecastSettings{FYStartMonth: settings.FYStartMonth, OpeningBalance: settings.OpeningBalance,
+		OpeningAsAt: settings.OpeningAsAt, InflationBP: settings.InflationBP, InterestBP: settings.InterestBP,
+		TaxBP: settings.TaxBP, HorizonYears: settings.HorizonYears, Floor: settings.Floor, Method: settings.Method,
+		Overrides: settings.Overrides, RecordedWorks: recorded}, in)
+	return &StrataForecast{Settings: *settings, Assets: assets, Result: res}, nil
 }

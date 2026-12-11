@@ -151,7 +151,7 @@ cases:
   - name: forecast without settings is empty
     as: owner
     request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_plain}/forecast"}
-    expect: {status: 200, body: {settings: null, forecast: null}, exact: true}
+    expect: {status: 200, body: {settings: null, forecast: null, assets: []}, exact: true}
 
   - name: forecast with settings computes fifteen years
     as: [owner, keeper]
@@ -164,6 +164,7 @@ cases:
         forecast:
           compliance: {pass: true, first_failing_fy: 0, window_failures: [], later_failures: []}
           items: [{asset_id: "{a_old}", overdue: true}, {asset_id: "{a_roof}", overdue: false, accrual: null}]
+        assets: [{id: "{a_old}", description: Intercom, overdue: true}, {id: "{a_roof}", description: Roof tiles, overdue: false}]
 
   - name: owner saves forecast settings with overrides
     as: owner

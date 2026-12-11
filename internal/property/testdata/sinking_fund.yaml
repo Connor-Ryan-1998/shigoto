@@ -101,3 +101,13 @@
   assets: [{id: 1, life: 30, next_due_fy: 2036, cost: 100000}]
   want:
     compliance: {pass: true, first_failing_fy: 0, window_failures: [], later_failures: [2036]}
+
+- name: recorded works after the opening balance are spent
+  settings: {fy_start_month: 7, opening: 1000000, as_at: "2026-07-01", inflation_bp: 0, interest_bp: 0, tax_bp: 0,
+             horizon: 10, floor: 500000, method: smooth, overrides: [{fy: 2026, amount: 0}],
+             recorded_works: [{fy: 2026, amount: 800000}]}
+  assets: []
+  want:
+    first_year: {opening: 1000000, levy: 0, expenditure: 800000, interest: 0, tax: 0, closing: 200000, levy_overridden: true}
+    recorded_works: [800000, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    compliance: {pass: false, first_failing_fy: 2026, window_failures: [2026], later_failures: []}

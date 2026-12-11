@@ -26,6 +26,10 @@ type forecastSettingsYAML struct {
 		FY     int   `yaml:"fy"`
 		Amount int64 `yaml:"amount"`
 	} `yaml:"overrides"`
+	RecordedWorks []struct {
+		FY     int   `yaml:"fy"`
+		Amount int64 `yaml:"amount"`
+	} `yaml:"recorded_works"`
 }
 
 type forecastAssetYAML struct {
@@ -62,6 +66,7 @@ type forecastCase struct {
 		Labels      []string          `yaml:"labels"`
 		Expenditure []int64           `yaml:"expenditure"`
 		Levy        []int64           `yaml:"levy"`
+		Recorded    []int64           `yaml:"recorded_works"`
 		FirstYear   *forecastYearYAML `yaml:"first_year"`
 		Overdue     []int64           `yaml:"overdue"`
 		Compliance  *complianceYAML   `yaml:"compliance"`
@@ -83,6 +88,12 @@ func (y forecastSettingsYAML) build(t *testing.T) ForecastSettings {
 	}
 	for _, o := range y.Overrides {
 		s.Overrides[o.FY] = core.Cents(o.Amount)
+	}
+	if y.RecordedWorks != nil {
+		s.RecordedWorks = map[int]core.Cents{}
+		for _, w := range y.RecordedWorks {
+			s.RecordedWorks[w.FY] += core.Cents(w.Amount)
+		}
 	}
 	return s
 }
@@ -142,6 +153,11 @@ func TestForecastTable(t *testing.T) {
 			if w.Levy != nil {
 				if l := yearColumn(got, func(y ForecastYear) core.Cents { return y.Levy }); !slices.Equal(l, w.Levy) {
 					t.Errorf("levy = %v, want %v", l, w.Levy)
+				}
+			}
+			if w.Recorded != nil {
+				if r := yearColumn(got, func(y ForecastYear) core.Cents { return y.RecordedWorks }); !slices.Equal(r, w.Recorded) {
+					t.Errorf("recorded works = %v, want %v", r, w.Recorded)
 				}
 			}
 			if f := w.FirstYear; f != nil {

@@ -53,6 +53,10 @@ type ForecastSettings struct {
 	Floor          core.Cents
 	Method         LevyMethod
 	Overrides      map[int]core.Cents // by FY start year
+	// RecordedWorks are actual costs of works completed after OpeningAsAt,
+	// by FY. The opening balance predates them, so they are spent in their
+	// year; the assets they renewed have already rolled forward.
+	RecordedWorks map[int]core.Cents
 }
 
 // ForecastYear is one year of the cash flow.
@@ -60,7 +64,9 @@ type ForecastYear struct {
 	N, FY                                              int
 	Label                                              string
 	Opening, Levy, Expenditure, Interest, Tax, Closing core.Cents
-	LevyOverridden, BelowFloor, InWindow               bool
+	// RecordedWorks is the part of Expenditure that is actual recorded works.
+	RecordedWorks                        core.Cents
+	LevyOverridden, BelowFloor, InWindow bool
 }
 
 // ForecastItem is one asset's per-year schedule, in horizon order.
@@ -212,8 +218,10 @@ func yearExpenditure(items []ForecastItem, horizon int) []core.Cents {
 // positive (no tax credit).
 func step(s ForecastSettings, n int, opening, levy, exp core.Cents, overridden bool) ForecastYear {
 	fy := YearOneFY(s.OpeningAsAt, s.FYStartMonth) + n - 1
+	recorded := s.RecordedWorks[fy]
+	exp += recorded
 	y := ForecastYear{N: n, FY: fy, Label: FYLabel(fy, s.FYStartMonth), Opening: opening, Levy: levy,
-		Expenditure: exp, LevyOverridden: overridden, InWindow: n <= ComplianceWindowYears}
+		Expenditure: exp, RecordedWorks: recorded, LevyOverridden: overridden, InWindow: n <= ComplianceWindowYears}
 	base := 2*opening + levy - exp
 	if base > 0 && s.InterestBP > 0 {
 		r, t := bpRat(s.InterestBP), bpRat(s.TaxBP)
@@ -277,6 +285,9 @@ func solveSmooth(s ForecastSettings, assets []ForecastAsset) core.Cents {
 	var total core.Cents
 	for _, e := range yearExpenditure(forecastItems(s, assets), s.HorizonYears) {
 		total += e
+	}
+	for _, c := range s.RecordedWorks {
+		total += max(c, 0)
 	}
 	hiDollars := int64(total+max(s.Floor, 0)+max(-s.OpeningBalance, 0))/100 + 1
 	fails := func(d int64) int { return failures(simulate(s, assets, smoothLevies(s, core.Cents(d*100)))) }

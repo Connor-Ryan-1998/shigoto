@@ -324,6 +324,7 @@ type forecastYearJSON struct {
 	Opening        int64  `json:"opening"`
 	Levy           int64  `json:"levy"`
 	Expenditure    int64  `json:"expenditure"`
+	RecordedWorks  int64  `json:"recorded_works"`
 	Interest       int64  `json:"interest"`
 	Tax            int64  `json:"tax"`
 	Closing        int64  `json:"closing"`
@@ -353,9 +354,12 @@ type forecastResultJSON struct {
 	SmoothBase int64              `json:"smooth_base"`
 }
 
+// forecastResponse carries the register the forecast was computed from, so
+// a page never pairs one revision's assets with another's forecast.
 type forecastResponse struct {
 	Settings *forecastSettingsJSON `json:"settings"`
 	Forecast *forecastResultJSON   `json:"forecast"`
+	Assets   []strataAssetResponse `json:"assets"`
 }
 
 func cents64(xs []core.Cents) []int64 {
@@ -381,43 +385,45 @@ func settingsJSON(s StrataForecastSettings) *forecastSettingsJSON {
 	return out
 }
 
-// forecastFor loads the scheme's settings and register and computes the
-// forecast; both are nil when no settings are saved.
+// forecastFor computes the scheme's forecast; settings and forecast are nil
+// (and assets empty) when no settings are saved.
 func forecastFor(ctx context.Context, q core.Querier, s StrataScheme) (forecastResponse, error) {
-	settings, err := GetStrataForecastSettings(ctx, q, s.OrgID, s.ID)
-	if err != nil || settings == nil {
-		return forecastResponse{}, err
+	fc, err := ComputeStrataForecast(ctx, q, s.OrgID, s.ID)
+	if err != nil || fc == nil {
+		return forecastResponse{Assets: []strataAssetResponse{}}, err
 	}
-	assets, err := ListStrataAssets(ctx, q, s.OrgID, s.ID)
-	if err != nil {
-		return forecastResponse{}, err
-	}
-	in := make([]ForecastAsset, len(assets))
-	for i, a := range assets {
-		in[i] = ForecastAsset{ID: a.ID, LifeYears: a.LifeYears, NextDueFY: a.NextDueFY, Cost: a.ReplacementCost}
-	}
-	res := Forecast(ForecastSettings{FYStartMonth: settings.FYStartMonth, OpeningBalance: settings.OpeningBalance,
-		OpeningAsAt: settings.OpeningAsAt, InflationBP: settings.InflationBP, InterestBP: settings.InterestBP,
-		TaxBP: settings.TaxBP, HorizonYears: settings.HorizonYears, Floor: settings.Floor, Method: settings.Method,
-		Overrides: settings.Overrides}, in)
+	res := fc.Result
 	out := &forecastResultJSON{SmoothBase: int64(res.SmoothBase),
 		Years: make([]forecastYearJSON, len(res.Years)), Items: make([]forecastItemJSON, len(res.Items)),
 		Compliance: complianceJSON{Pass: res.Compliance.Pass, FirstFailingFY: res.Compliance.FirstFailingFY,
 			WindowFailures: res.Compliance.WindowFailures, LaterFailures: res.Compliance.LaterFailures}}
 	for i, y := range res.Years {
 		out.Years[i] = forecastYearJSON{N: y.N, FY: y.FY, Label: y.Label, Opening: int64(y.Opening), Levy: int64(y.Levy),
-			Expenditure: int64(y.Expenditure), Interest: int64(y.Interest), Tax: int64(y.Tax), Closing: int64(y.Closing),
+			Expenditure: int64(y.Expenditure), RecordedWorks: int64(y.RecordedWorks), Interest: int64(y.Interest),
+			Tax: int64(y.Tax), Closing: int64(y.Closing),
 			LevyOverridden: y.LevyOverridden, BelowFloor: y.BelowFloor, InWindow: y.InWindow}
 	}
 	for i, it := range res.Items {
 		out.Items[i] = forecastItemJSON{AssetID: it.AssetID, Overdue: it.Overdue,
 			Expenditure: cents64(it.Expenditure), Accrual: cents64(it.Accrual)}
 	}
-	return forecastResponse{Settings: settingsJSON(*settings), Forecast: out}, nil
+	y1 := YearOneFY(fc.Settings.OpeningAsAt, fc.Settings.FYStartMonth)
+	assets := make([]strataAssetResponse, len(fc.Assets))
+	for i, a := range fc.Assets {
+		assets[i] = assetResponse(a, y1)
+	}
+	return forecastResponse{Settings: settingsJSON(fc.Settings), Forecast: out, Assets: assets}, nil
 }
 
 func getStrataForecastHandler(w http.ResponseWriter, r *http.Request, d module.Deps, s StrataScheme) {
-	resp, err := forecastFor(r.Context(), d.Pool, s)
+	// One snapshot: settings, overrides, register and works must agree.
+	tx, err := d.Pool.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck // read-only; nothing to keep
+	resp, err := forecastFor(r.Context(), tx, s)
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return

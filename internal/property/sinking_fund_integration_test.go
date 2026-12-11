@@ -85,6 +85,7 @@ func TestStrataAssetValidation(t *testing.T) {
 		"blank location":    func(a *property.StrataAsset) { a.Location = "" },
 		"zero life":         func(a *property.StrataAsset) { a.LifeYears = 0 },
 		"negative cost":     func(a *property.StrataAsset) { a.ReplacementCost = -1 },
+		"cost over bound":   func(a *property.StrataAsset) { a.ReplacementCost = 100_000_000_001 },
 		"next due too late": func(a *property.StrataAsset) { a.NextDueFY = 2201 },
 	} {
 		a := roofAsset()
@@ -116,23 +117,32 @@ func TestRecordWorkRollsNextDue(t *testing.T) {
 		t.Fatalf("after works: asset %+v work %+v", got, w)
 	}
 
-	// With July settings saved, a completion on 2026-03-01 falls in FY 2025,
-	// so a 12-year life is next due in 2037.
+	// Backfilling older history keeps the schedule from the latest renewal.
 	if _, err := property.PutStrataForecastSettings(e.Ctx, e.Pool, org.ID, s.ID, validSettings()); err != nil {
 		t.Fatal(err)
 	}
 	_, got, err = property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID,
 		property.StrataAssetWork{CompletedOn: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)})
-	if err != nil || got.NextDueFY != 2037 {
-		t.Fatalf("march completion: next due %d, %v; want 2037", got.NextDueFY, err)
+	if err != nil || got.NextDueFY != 2038 {
+		t.Fatalf("backfilled march completion: next due %d, %v; want 2038 kept", got.NextDueFY, err)
+	}
+	// A later renewal rolls it again: completed 2027-09-01 is FY 2027 → 2039.
+	_, got, err = property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID,
+		property.StrataAssetWork{CompletedOn: time.Date(2027, 9, 1, 0, 0, 0, 0, time.UTC)})
+	if err != nil || got.NextDueFY != 2039 {
+		t.Fatalf("later completion: next due %d, %v; want 2039", got.NextDueFY, err)
 	}
 	works, err := property.ListStrataAssetWorks(e.Ctx, e.Pool, org.ID, s.ID, a.ID)
-	if err != nil || len(works) != 2 {
+	if err != nil || len(works) != 3 {
 		t.Fatalf("works = %+v, %v", works, err)
 	}
 	if _, _, err := property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID,
 		property.StrataAssetWork{CompletedOn: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), ActualCost: -1}); !errors.Is(err, core.ErrInvalidInput) {
 		t.Errorf("negative actual cost: err = %v, want ErrInvalidInput", err)
+	}
+	if _, _, err := property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID,
+		property.StrataAssetWork{CompletedOn: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), ActualCost: 100_000_000_001}); !errors.Is(err, core.ErrInvalidInput) {
+		t.Errorf("actual cost over bound: err = %v, want ErrInvalidInput", err)
 	}
 	if _, _, err := property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID, property.StrataAssetWork{}); !errors.Is(err, core.ErrInvalidInput) {
 		t.Errorf("missing date: err = %v, want ErrInvalidInput", err)
@@ -240,15 +250,19 @@ func TestForecastSettingsRoundTrip(t *testing.T) {
 		t.Errorf("cross-org get: err = %v, want ErrNotFound", err)
 	}
 	for name, mutate := range map[string]func(*property.StrataForecastSettings){
-		"month 13":       func(s *property.StrataForecastSettings) { s.FYStartMonth = 13 },
-		"no as-at":       func(s *property.StrataForecastSettings) { s.OpeningAsAt = time.Time{} },
-		"horizon 9":      func(s *property.StrataForecastSettings) { s.HorizonYears = 9 },
-		"horizon 31":     func(s *property.StrataForecastSettings) { s.HorizonYears = 31 },
-		"inflation 2001": func(s *property.StrataForecastSettings) { s.InflationBP = 2001 },
-		"tax over 100%":  func(s *property.StrataForecastSettings) { s.TaxBP = 10001 },
-		"negative floor": func(s *property.StrataForecastSettings) { s.Floor = -1 },
-		"bad method":     func(s *property.StrataForecastSettings) { s.Method = "average" },
-		"negative levy":  func(s *property.StrataForecastSettings) { s.Overrides = map[int]core.Cents{2025: -1} },
+		"month 13":         func(s *property.StrataForecastSettings) { s.FYStartMonth = 13 },
+		"no as-at":         func(s *property.StrataForecastSettings) { s.OpeningAsAt = time.Time{} },
+		"horizon 9":        func(s *property.StrataForecastSettings) { s.HorizonYears = 9 },
+		"horizon 31":       func(s *property.StrataForecastSettings) { s.HorizonYears = 31 },
+		"inflation 2001":   func(s *property.StrataForecastSettings) { s.InflationBP = 2001 },
+		"tax over 100%":    func(s *property.StrataForecastSettings) { s.TaxBP = 10001 },
+		"negative floor":   func(s *property.StrataForecastSettings) { s.Floor = -1 },
+		"bad method":       func(s *property.StrataForecastSettings) { s.Method = "average" },
+		"negative levy":    func(s *property.StrataForecastSettings) { s.Overrides = map[int]core.Cents{2025: -1} },
+		"levy over bound":  func(s *property.StrataForecastSettings) { s.Overrides = map[int]core.Cents{2025: 100_000_000_001} },
+		"opening too high": func(s *property.StrataForecastSettings) { s.OpeningBalance = 100_000_000_001 },
+		"opening too low":  func(s *property.StrataForecastSettings) { s.OpeningBalance = -100_000_000_001 },
+		"floor over bound": func(s *property.StrataForecastSettings) { s.Floor = 100_000_000_001 },
 	} {
 		bad := validSettings()
 		mutate(&bad)
@@ -258,5 +272,48 @@ func TestForecastSettingsRoundTrip(t *testing.T) {
 	}
 	if _, err := property.PutStrataForecastSettings(e.Ctx, e.Pool, other.ID, s.ID, validSettings()); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("cross-org put: err = %v, want ErrNotFound", err)
+	}
+}
+
+// Works completed after the opening balance date are spent from that
+// balance: their actual cost lands in their FY, while earlier works do not.
+func TestComputeStrataForecastSpendsRecordedWorks(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	s := treasurerScheme(e, org)
+	a := mustAsset(t, e, org, s.ID, property.StrataAsset{Location: "Roof", WorkType: "Repair", Description: "Roof",
+		LifeYears: 20, NextDueFY: 2026, ReplacementCost: 800000})
+	settings := property.StrataForecastSettings{FYStartMonth: 7, OpeningBalance: 1000000,
+		OpeningAsAt: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), HorizonYears: 10, Floor: 500000,
+		Method: property.LevySmooth, Overrides: map[int]core.Cents{2026: 0}}
+	if _, err := property.PutStrataForecastSettings(e.Ctx, e.Pool, org.ID, s.ID, settings); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []property.StrataAssetWork{
+		{CompletedOn: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC), ActualCost: 111},    // before the balance date
+		{CompletedOn: time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC), ActualCost: 800000}, // paid from the balance
+	} {
+		if _, _, err := property.RecordStrataAssetWork(e.Ctx, e.Pool, org.ID, s.ID, a.ID, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := property.ComputeStrataForecast(e.Ctx, e.Pool, org.ID, s.ID)
+	if err != nil || got == nil {
+		t.Fatalf("ComputeStrataForecast = %v, %v", got, err)
+	}
+	y := got.Result.Years[0]
+	if y.RecordedWorks != 800000 || y.Expenditure != 800000 || y.Closing != 200000 {
+		t.Fatalf("year 1 = %+v; want 800000 recorded works and closing 200000", y)
+	}
+	if got.Result.Compliance.Pass {
+		t.Fatal("a shortfall after recorded works passed the funding check")
+	}
+	if len(got.Assets) != 1 || got.Assets[0].ID != a.ID || got.Settings.Floor != 500000 {
+		t.Fatalf("inputs = %+v", got)
+	}
+
+	none, err := property.ComputeStrataForecast(e.Ctx, e.Pool, org.ID, treasurerScheme(e, org).ID)
+	if err != nil || none != nil {
+		t.Fatalf("unset forecast = %+v, %v; want nil", none, err)
 	}
 }
