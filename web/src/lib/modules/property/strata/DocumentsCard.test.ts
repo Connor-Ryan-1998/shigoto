@@ -10,7 +10,7 @@ const scheme: StrataScheme = {
 };
 const list = '/api/v1/orgs/acme/strata-schemes/3/documents';
 const doc = (over: Partial<StrataDocument>): StrataDocument => ({
-	id: 1, doc_type: 'minutes', title: 'AGM 2024', document_date: '2024-09-12', status: 'indexed', error: '',
+	id: 1, doc_type: 'minutes', title: 'AGM 2024', document_date: '2024-09-12', valid_until: null, status: 'indexed', error: '',
 	page_count: 12, extract_model: 'm', chunks_total: 4, chunks_embedded: 4, ...over
 });
 

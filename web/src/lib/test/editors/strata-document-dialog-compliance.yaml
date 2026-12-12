@@ -1,0 +1,14 @@
+id: strata-document-upload-compliance
+component: StrataDocumentDialog
+props: {open: true, org: acme, schemeId: 3}
+callbacks: [onsaved]
+fill: {PDF document: pool.pdf, Type: pool_safety_certificate, Title: Pool cert, Document date: "2026-02-01", Valid until: "2027-02-01"}
+submit: Upload document
+request: POST /api/v1/orgs/acme/strata-schemes/3/documents?doc_type=pool_safety_certificate&title=Pool+cert&document_date=2026-02-01&valid_until=2027-02-01
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

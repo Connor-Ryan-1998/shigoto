@@ -50,7 +50,9 @@ export const STRATA_POSITIONS: { value: StrataPosition; label: string; field: 'i
 ];
 
 export type StrataDocType =
-	| 'minutes' | 'by_laws' | 'cms' | 'levy_notice' | 'budget' | 'financial_statement' | 'sinking_fund_forecast' | 'other';
+	| 'minutes' | 'by_laws' | 'cms' | 'levy_notice' | 'budget' | 'financial_statement' | 'sinking_fund_forecast'
+	| 'insurance_valuation' | 'pool_safety_certificate' | 'fire_safety_statement' | 'fire_evacuation_plan'
+	| 'asbestos_register' | 'whs_audit' | 'lift_inspection' | 'other';
 
 export const STRATA_DOC_TYPES: { value: StrataDocType; label: string }[] = [
 	{ value: 'minutes', label: 'Minutes' },
@@ -60,8 +62,37 @@ export const STRATA_DOC_TYPES: { value: StrataDocType; label: string }[] = [
 	{ value: 'budget', label: 'Budget' },
 	{ value: 'financial_statement', label: 'Financial statement' },
 	{ value: 'sinking_fund_forecast', label: 'Sinking fund forecast' },
+	{ value: 'insurance_valuation', label: 'Insurance valuation' },
+	{ value: 'pool_safety_certificate', label: 'Pool safety certificate' },
+	{ value: 'fire_safety_statement', label: 'Fire safety occupier statement' },
+	{ value: 'fire_evacuation_plan', label: 'Fire evacuation plan' },
+	{ value: 'asbestos_register', label: 'Asbestos register' },
+	{ value: 'whs_audit', label: 'WHS / safety audit' },
+	{ value: 'lift_inspection', label: 'Lift registration / inspection' },
 	{ value: 'other', label: 'Other' }
 ];
+
+// Default validity, in years from the document date, of each compliance
+// report type. Mirrors validityYears in internal/property/strata_documents.go.
+export const STRATA_VALIDITY_YEARS: Partial<Record<StrataDocType, number>> = {
+	insurance_valuation: 5,
+	pool_safety_certificate: 1,
+	fire_safety_statement: 1,
+	fire_evacuation_plan: 1,
+	asbestos_register: 5,
+	whs_audit: 2,
+	lift_inspection: 1,
+	sinking_fund_forecast: 5
+};
+
+// addYears adds whole years to a YYYY-MM-DD date; 29 February lands on 28
+// February in a non-leap year (as PostgreSQL's interval arithmetic does).
+export function addYears(iso: string, years: number): string {
+	const [y, m, d] = iso.split('-').map(Number);
+	const year = y + years;
+	const last = new Date(Date.UTC(year, m, 0)).getUTCDate();
+	return `${year}-${String(m).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
 
 export const strataDocTypeLabel = (t: StrataDocType) => STRATA_DOC_TYPES.find((d) => d.value === t)?.label ?? t;
 
@@ -71,12 +102,33 @@ export type StrataDocument = {
 	doc_type: StrataDocType;
 	title: string;
 	document_date: string;
+	valid_until: string | null;
 	status: 'pending' | 'extracting' | 'indexed' | 'failed';
 	error: string;
 	page_count: number;
 	extract_model: string;
 	chunks_total: number;
 	chunks_embedded: number;
+};
+
+export type ComplianceStatus = 'expired' | 'before_agm' | 'current';
+
+// The latest-dated report of one compliance type and its status.
+export type ComplianceReport = {
+	doc_type: StrataDocType;
+	document_id: number;
+	title: string;
+	document_date: string;
+	valid_until: string;
+	status: ComplianceStatus;
+};
+
+// A scheme's compliance summary (GET /strata-schemes/{id}/compliance).
+export type StrataCompliance = {
+	today: string;
+	next_agm: { date: string; source: 'set' | 'estimated' } | null;
+	lapsed_agm_date: string | null;
+	reports: ComplianceReport[];
 };
 
 // strataCtsError maps a rejected scheme save to a CTS number field error, or

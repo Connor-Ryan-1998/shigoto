@@ -7,7 +7,7 @@
 	import Dialog from '../../../components/Dialog.svelte';
 	import Field from '../../../components/Field.svelte';
 	import Button from '../../../components/Button.svelte';
-	import { STRATA_DOC_TYPES, type StrataDocType, type StrataDocument } from '../types';
+	import { addYears, STRATA_DOC_TYPES, STRATA_VALIDITY_YEARS, type StrataDocType, type StrataDocument } from '../types';
 
 	let {
 		open = $bindable(false),
@@ -27,6 +27,10 @@
 	let docType = $state<StrataDocType>('minutes');
 	let title = $state('');
 	let documentDate = $state('');
+	let validUntil = $state('');
+	// Once the user types a valid-until date, type and date changes stop
+	// replacing it with the suggestion.
+	let validUntilEdited = $state(false);
 	let error = $state('');
 	let busy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -37,11 +41,19 @@
 		if (open) untrack(seed);
 	});
 	function seed() {
-		error = ''; busy = false; file = null; docType = 'minutes'; title = ''; documentDate = '';
+		error = ''; busy = false; file = null; docType = 'minutes'; title = ''; documentDate = ''; validUntil = ''; validUntilEdited = false;
 		if (fileInput) fileInput.value = '';
 	}
 
-	const dirty = $derived(file !== null || docType !== 'minutes' || title !== '' || documentDate !== '');
+	const validityYears = $derived(STRATA_VALIDITY_YEARS[docType]);
+	$effect(() => {
+		const years = validityYears, date = documentDate;
+		untrack(() => {
+			if (!validUntilEdited) validUntil = years && date ? addYears(date, years) : '';
+		});
+	});
+
+	const dirty = $derived(file !== null || docType !== 'minutes' || title !== '' || documentDate !== '' || validUntilEdited);
 
 	function choose(event: Event) {
 		const chosen = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -56,6 +68,7 @@
 		if (!file) { error = 'Choose a PDF to upload.'; return; }
 		if (file.size > MAX_BYTES) { error = 'The PDF is larger than 25 MB.'; return; }
 		const query = new URLSearchParams({ doc_type: docType, title: title.trim(), document_date: documentDate });
+		if (validityYears) query.set('valid_until', validUntil);
 		const body = new FormData();
 		body.append('file', file, file.name);
 		const token = seq;
@@ -93,6 +106,13 @@
 				<Field label="Document date" id="strata-doc-date" hint="The meeting, notice or statement date.">
 					<input class="input w-full" id="strata-doc-date" type="date" bind:value={documentDate} required />
 				</Field>
+				{#if validityYears}
+					<Field label="Valid until" id="strata-doc-valid-until"
+						hint={`Suggested ${validityYears} year${validityYears === 1 ? '' : 's'} after the document date. Change it if the report shows a different expiry.`}>
+						<input class="input w-full" id="strata-doc-valid-until" type="date" bind:value={validUntil}
+							oninput={() => (validUntilEdited = true)} min={documentDate || undefined} required />
+					</Field>
+				{/if}
 			</fieldset>
 			<div class="modal-action">
 				<Button variant="secondary" disabled={busy} onclick={close}>Cancel</Button>
