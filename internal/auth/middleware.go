@@ -247,7 +247,7 @@ func (a *Auth) RequireOrg(p Perm) func(http.Handler) http.Handler {
 
 // RequirePortal returns middleware for the contact-scoped portal API: a
 // session is still required (401, as RequireOrg), but unlike RequireOrg it
-// requires the membership's role to be tenant or client rather than a
+// requires the membership's role to be a portal role rather than a
 // permission - any other case (no membership, or a staff role) is 404, not
 // 403, so a portal route never reveals that a staff-only org or membership
 // exists (global-constraints.md "Portal isolation"). The leases route's
@@ -283,7 +283,7 @@ func (a *Auth) RequirePortal(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
-		if m.Role != Tenant && m.Role != Client {
+		if !IsPortalRole(m.Role) {
 			writeJSONError(w, http.StatusNotFound, "not found")
 			return
 		}

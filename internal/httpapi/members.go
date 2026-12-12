@@ -170,9 +170,9 @@ func lockOwnerCount(ctx context.Context, tx pgx.Tx, orgID int64) (int, error) {
 var errLastOwner = &core.PublicError{Err: core.ErrInvalidState, Msg: "an organisation needs at least one owner"}
 
 // errPortalRole is the public 409 for PUTting a staff role (owner/staff/
-// bookkeeper) onto a tenant or client membership. Portal access is managed
+// bookkeeper) onto a portal-role membership. Portal access is managed
 // separately (it isn't a role this endpoint's invite flow ever grants), so
-// a tenant/client row is never a valid target for this write.
+// a portal row is never a valid target for this write.
 var errPortalRole = &core.PublicError{Err: core.ErrInvalidState, Msg: "this member's role is managed through portal access, not here"}
 
 func updateMemberRole(w http.ResponseWriter, r *http.Request, d Deps) {
@@ -204,7 +204,7 @@ func updateMemberRole(w http.ResponseWriter, r *http.Request, d Deps) {
 		if err != nil {
 			return err
 		}
-		if currentRole == "tenant" || currentRole == "client" {
+		if auth.IsPortalRole(auth.Role(currentRole)) {
 			return errPortalRole
 		}
 

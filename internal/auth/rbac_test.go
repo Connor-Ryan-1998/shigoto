@@ -50,6 +50,7 @@ func TestCanMatrix(t *testing.T) {
 		{Bookkeeper, bookkeeperPerms},
 		{Tenant, map[Perm]bool{}},
 		{Client, map[Perm]bool{}},
+		{StrataMember, map[Perm]bool{}},
 	}
 
 	for _, tt := range tests {
@@ -59,5 +60,21 @@ func TestCanMatrix(t *testing.T) {
 				t.Errorf("Can(%s, %s) = %v, want %v", tt.role, p, got, want)
 			}
 		}
+	}
+}
+
+func TestIsPortalRole(t *testing.T) {
+	for _, r := range []Role{Tenant, Client, StrataMember} {
+		if !IsPortalRole(r) {
+			t.Errorf("IsPortalRole(%s) = false, want true", r)
+		}
+	}
+	for _, r := range []Role{Owner, Staff, Bookkeeper, Role("")} {
+		if IsPortalRole(r) {
+			t.Errorf("IsPortalRole(%q) = true, want false", r)
+		}
+	}
+	if got := PortalRoleNames(); len(got) != 3 || got[2] != "strata_member" {
+		t.Errorf("PortalRoleNames() = %v", got)
 	}
 }

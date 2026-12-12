@@ -582,3 +582,20 @@ func TestAcceptInviteRevokesOtherSessions(t *testing.T) {
 		t.Fatalf("s2's replacement session GET /me status = %d, want 200, body %s", rr.Code, rr.Body)
 	}
 }
+
+func TestMagicLinkSignsInStrataMember(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	scheme := e.StrataScheme(org)
+	member := e.Contact(org, testkit.Kind("strata_member"), testkit.Name("Lot 4"), testkit.Email("lot4@example.com"), testkit.Scheme(scheme.ID))
+	e.PortalUser("lot4@example.com", org, auth.StrataMember, member.ID)
+
+	token, err := auth.RequestMagicLink(e.Ctx, e.Pool, "lot4@example.com")
+	if err != nil || token == "" {
+		t.Fatalf("RequestMagicLink: token=%q err=%v", token, err)
+	}
+	rr := e.Anonymous(e.Handler()).Do(http.MethodPost, "/api/v1/auth/magic/verify", map[string]string{"token": token})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("verify status = %d, body %s", rr.Code, rr.Body)
+	}
+}

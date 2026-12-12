@@ -10,6 +10,7 @@ import (
 	"context"
 	"time"
 
+	"shigoto/internal/auth"
 	"shigoto/internal/billing"
 	"shigoto/internal/core"
 	"shigoto/internal/property"
@@ -28,16 +29,16 @@ type Org struct {
 	Role string `json:"role"`
 }
 
-// ListOrgs returns every org userID holds a tenant or client membership in
+// ListOrgs returns every org userID holds a portal-role membership in
 // - a portal user with memberships in multiple orgs sees them all.
 func ListOrgs(ctx context.Context, q core.Querier, userID int64) ([]Org, error) {
 	rows, err := q.Query(ctx, `
 		SELECT o.slug, o.name, m.role
 		FROM memberships m
 		JOIN orgs o ON o.id = m.org_id
-		WHERE m.user_id = $1 AND m.role IN ('tenant', 'client')
+		WHERE m.user_id = $1 AND m.role = ANY($2)
 		ORDER BY o.name`,
-		userID,
+		userID, auth.PortalRoleNames(),
 	)
 	if err != nil {
 		return nil, err

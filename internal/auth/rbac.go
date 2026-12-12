@@ -13,7 +13,33 @@ const (
 	Bookkeeper Role = "bookkeeper"
 	Tenant     Role = "tenant"
 	Client     Role = "client"
+	// StrataMember reviews one strata scheme of the org, read-only, through
+	// the portal.
+	StrataMember Role = "strata_member"
 )
+
+// PortalRoles are the contact-linked roles that sign in to the portal by
+// magic link and never hold a staff permission.
+var PortalRoles = []Role{Tenant, Client, StrataMember}
+
+// IsPortalRole reports whether r is one of PortalRoles.
+func IsPortalRole(r Role) bool {
+	for _, p := range PortalRoles {
+		if r == p {
+			return true
+		}
+	}
+	return false
+}
+
+// PortalRoleNames returns PortalRoles as strings, for SQL role = ANY($n).
+func PortalRoleNames() []string {
+	names := make([]string, len(PortalRoles))
+	for i, r := range PortalRoles {
+		names[i] = string(r)
+	}
+	return names
+}
 
 // Perm is a permission a role may hold.
 type Perm string
@@ -47,7 +73,7 @@ const (
 )
 
 // rolePerms is the single source of truth for Can. Owner holds every
-// permission; Tenant and Client hold none (portal access arrives in Plan 5).
+// permission; the portal roles hold none.
 var rolePerms = map[Role]map[Perm]bool{
 	Owner: {
 		PermOrgAdmin:        true,
@@ -89,8 +115,9 @@ var rolePerms = map[Role]map[Perm]bool{
 		PermTimesheetsRead: true,
 		PermQuotesRead:     true,
 	},
-	Tenant: {},
-	Client: {},
+	Tenant:       {},
+	Client:       {},
+	StrataMember: {},
 }
 
 // Can reports whether role r holds permission p.

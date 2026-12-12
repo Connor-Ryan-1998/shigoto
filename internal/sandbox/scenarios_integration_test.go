@@ -86,7 +86,7 @@ func TestPopulateScenarios(t *testing.T) {
 		"invoice totals":     `SELECT count(*) FROM invoices i WHERE total<>subtotal+gst_total OR subtotal<>(SELECT coalesce(sum(amount),0) FROM invoice_lines WHERE invoice_id=i.id) OR gst_total<>(SELECT coalesce(sum(gst_amount),0) FROM invoice_lines WHERE invoice_id=i.id)`,
 		"paid balances":      `SELECT count(*) FROM invoices i WHERE status='paid' AND total<>(SELECT coalesce(sum(amount),0) FROM payments WHERE invoice_id=i.id)`,
 		"rent totals":        `SELECT count(*) FROM rent_periods r JOIN invoices i ON i.id=r.invoice_id WHERE r.amount_due<>i.total`,
-		"portal passwords":   `SELECT count(*) FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.role IN ('tenant','client') AND password_hash IS NOT NULL`,
+		"portal passwords":   `SELECT count(*) FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.role IN ('tenant','client','strata_member') AND password_hash IS NOT NULL`,
 		"external providers": `SELECT count(*) FROM invoices WHERE provider_ref IS NOT NULL OR provider_url IS NOT NULL`,
 		"auto send":          `SELECT count(*) FROM orgs WHERE auto_send_rent`,
 	} {

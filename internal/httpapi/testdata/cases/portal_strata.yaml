@@ -1,0 +1,64 @@
+# Strata member portal: a strata_member signs in to the portal and reviews,
+# read-only, the one strata scheme their contact is linked to. Anyone else
+# - a client, a tenant, staff, or a member of another org - gets a bare
+# 404 on the strata portal routes, and a member never reaches staff routes.
+seed:
+  orgs: [acme, beta]
+  users:
+    owner: {org: acme, role: owner}
+    member: {org: acme, role: strata_member, contact: c_member}
+    client: {org: acme, role: client, contact: c_client}
+    tenant: {org: acme, role: tenant, contact: c_tenant}
+    beta_member: {org: beta, role: strata_member, contact: c_beta}
+  strata_schemes:
+    s_harbour: {org: acme, name: Harbour View CTS, cts: "12345", positions: [secretary]}
+    s_other: {org: acme, name: Other CTS, positions: [chairperson, treasurer]}
+    s_beta: {org: beta, name: Beta CTS, positions: [treasurer]}
+  contacts:
+    c_member: {org: acme, kind: strata_member, name: Lot 4 Owner, strata_scheme: s_harbour}
+    c_client: {org: acme, kind: client, name: Client}
+    c_tenant: {org: acme, kind: tenant, name: Tenant}
+    c_beta: {org: beta, kind: strata_member, name: Beta Owner, strata_scheme: s_beta}
+
+cases:
+  - name: member is listed in the portal org picker
+    as: member
+    request: {method: GET, path: /api/v1/portal/orgs}
+    expect: {status: 200, body: [{slug: acme, name: acme org, role: strata_member}], exact: true}
+
+  - name: member's me marks the org as portal with no permissions
+    as: member
+    request: {method: GET, path: /api/v1/me}
+    expect:
+      status: 200
+      body:
+        orgs: [{slug: acme, role: strata_member, perms: [], portal: true}]
+
+  - name: member has no invoices
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/invoices}
+    expect: {status: 200, body: [], exact: true}
+
+  - name: member has no client hub or tenant leases
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/hub}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: member has no leases
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/leases}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: member cannot use staff strata routes
+    as: member
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_other}/documents"}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+
+  - name: a member's role is not changed from the members page
+    as: owner
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/members/{member}"
+      body: {role: staff}
+    expect: {status: 409, body: {error: "this member's role is managed through portal access, not here"}, exact: true}
+    unchanged: [memberships, audit_log]

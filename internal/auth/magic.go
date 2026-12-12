@@ -39,16 +39,16 @@ func newMagicToken() (token string, hash []byte, err error) {
 	return newRandomToken()
 }
 
-// userEligibleForPortal reports whether userID holds at least one tenant or
-// client membership and no staff-role (owner/staff/bookkeeper) membership
+// userEligibleForPortal reports whether userID holds at least one portal-role
+// membership and no staff-role (owner/staff/bookkeeper) membership
 // in any org (Ruling 59: a magic link must never yield a staff session).
 func userEligibleForPortal(ctx context.Context, q core.Querier, userID int64) (bool, error) {
 	var hasStaff, hasPortal bool
 	err := q.QueryRow(ctx, `
 		SELECT
 			EXISTS(SELECT 1 FROM memberships WHERE user_id = $1 AND role = ANY($2)),
-			EXISTS(SELECT 1 FROM memberships WHERE user_id = $1 AND role IN ('tenant', 'client'))`,
-		userID, staffRoles,
+			EXISTS(SELECT 1 FROM memberships WHERE user_id = $1 AND role = ANY($3))`,
+		userID, staffRoles, PortalRoleNames(),
 	).Scan(&hasStaff, &hasPortal)
 	if err != nil {
 		return false, err

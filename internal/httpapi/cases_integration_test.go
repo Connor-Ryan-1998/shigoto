@@ -135,7 +135,7 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 		u := s.Users[name]
 		email := name + "@example.com"
 		role := auth.Role(u.Role)
-		if role == auth.Tenant || role == auth.Client || role == "strata_member" {
+		if auth.IsPortalRole(role) {
 			users[name] = e.PortalUser(email, orgs[u.Org], role, ids[u.Contact])
 		} else {
 			users[name] = e.User(email)
