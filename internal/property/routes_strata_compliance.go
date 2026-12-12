@@ -1,6 +1,8 @@
 package property
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -56,15 +58,38 @@ func getStrataComplianceHandler(w http.ResponseWriter, r *http.Request, d module
 	module.WriteJSON(w, http.StatusOK, strataComplianceToResponse(c))
 }
 
-// nextAGMRequest is PUT /strata-schemes/{id}/next-agm's body; a null date
-// clears it.
+// nextAGMRequest is PUT /strata-schemes/{id}/next-agm's body. The field is
+// required; an explicit null clears the date, so a body that omits it
+// cannot clear a saved date by accident.
 type nextAGMRequest struct {
 	NextAGMDate *string `json:"next_agm_date"`
 }
 
+func (b *nextAGMRequest) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	field, ok := raw["next_agm_date"]
+	if !ok {
+		return errNextAGMMissing
+	}
+	if len(raw) != 1 {
+		// Keep ReadJSON's DisallowUnknownFields behaviour.
+		return errors.New("unknown field in next-agm body")
+	}
+	return json.Unmarshal(field, &b.NextAGMDate)
+}
+
+var errNextAGMMissing = fmt.Errorf("%w: next_agm_date is required (null clears it)", core.ErrInvalidInput)
+
 func setNextAGMHandler(w http.ResponseWriter, r *http.Request, d module.Deps, scheme StrataScheme) {
 	var body nextAGMRequest
 	if err := module.ReadJSON(r, &body); err != nil {
+		if errors.Is(err, errNextAGMMissing) {
+			module.WriteCoreError(w, errNextAGMMissing)
+			return
+		}
 		module.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}

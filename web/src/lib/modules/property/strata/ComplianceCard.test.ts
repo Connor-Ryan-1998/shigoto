@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/svelte';
-import { deferred, mockApi } from '../../../test/mock-api';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { apiError, deferred, mockApi } from '../../../test/mock-api';
 import { signIn } from '../../../test/session';
 import ComplianceCard from './ComplianceCard.svelte';
 import type { ComplianceReport, StrataCompliance, StrataScheme } from '../types';
@@ -87,6 +87,39 @@ describe('strata compliance card', () => {
 		mockApi({ [`GET ${path}`]: summary() });
 		mount();
 		expect(await screen.findByRole('button', { name: 'Edit next AGM date' })).toBeTruthy();
+	});
+
+	it('keeps rows and offers retry when a background refresh fails', async () => {
+		let calls = 0;
+		mockApi({ [`GET ${path}`]: () => (++calls === 2 ? apiError(500, 'Unavailable') : summary()) });
+		const { rerender } = mount();
+		await screen.findByText('Valuation 2021');
+		await rerender({ org: 'acme', scheme, canWrite: true, refresh: 1 });
+		expect((await screen.findByRole('alert')).textContent).toContain('Unavailable');
+		expect(screen.getByText('Valuation 2021')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry compliance' }));
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+		expect(calls).toBe(3);
+	});
+
+	it('shows fresh data after an AGM save that raced a refresh', async () => {
+		const put = deferred<StrataCompliance>();
+		let gets = 0;
+		mockApi({
+			[`GET ${path}`]: () => (++gets === 1 ? summary() : summary({ reports: [report({ title: 'Fresh pool' })] })),
+			['PUT /api/v1/orgs/acme/strata-schemes/3/next-agm']: put.promise
+		});
+		const { rerender } = mount();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit next AGM date' }));
+		await fireEvent.input(screen.getByLabelText('Next AGM'), { target: { value: '2027-04-01' } });
+		await fireEvent.submit(screen.getByLabelText('Next AGM').closest('form')!);
+		// Only refresh changes, as on the strata page when documents change.
+		await rerender({ refresh: 1 });
+		await screen.findByText('Fresh pool');
+		put.resolve(summary({ reports: [report({ title: 'Snapshot pool' })] }));
+		await waitFor(() => expect(gets).toBe(3));
+		expect(await screen.findByText('Fresh pool')).toBeTruthy();
+		expect(screen.queryByText('Snapshot pool')).toBeNull();
 	});
 
 	it('reloads on refresh and ignores the stale response', async () => {

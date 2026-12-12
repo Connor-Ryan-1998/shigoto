@@ -25,8 +25,16 @@
 	let date = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	// seq invalidates an in-flight save when the scheme or open state really
+	// changes, or the dialog goes away; a re-run with the same values (the
+	// card refreshing around it) must not drop the save's response.
 	let seq = 0;
-	$effect(() => { org; schemeId; open; return () => { seq++; }; });
+	let scope = '';
+	$effect(() => {
+		const next = `${org}/${schemeId}/${open}`;
+		if (next !== scope) { scope = next; seq++; }
+	});
+	$effect(() => () => { seq++; });
 
 	$effect(() => {
 		if (open) untrack(() => { error = ''; busy = false; date = current ?? ''; });

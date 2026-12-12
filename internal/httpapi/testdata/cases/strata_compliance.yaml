@@ -71,6 +71,18 @@ cases:
     expect: {status: 422}
     unchanged: [strata_schemes]
 
+  - name: a body without next_agm_date is rejected rather than clearing the date
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {}}
+    expect: {status: 422}
+    unchanged: [strata_schemes]
+
+  - name: a null body is rejected rather than clearing the date
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: null}
+    expect: {status: 400}
+    unchanged: [strata_schemes]
+
   - name: next AGM on a non-officer scheme is forbidden
     as: owner
     request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_none}/next-agm", body: {next_agm_date: "2099-03-14"}}

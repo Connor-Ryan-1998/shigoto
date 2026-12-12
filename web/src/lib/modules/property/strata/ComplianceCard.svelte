@@ -21,6 +21,7 @@
 	let data = $state<StrataCompliance | null>(null);
 	let loaded = $state('');
 	let error = $state('');
+	let refreshError = $state('');
 	let editOpen = $state(false);
 	let seq = 0;
 
@@ -34,16 +35,19 @@
 			data = got;
 			loaded = u;
 			error = '';
+			refreshError = '';
 		} catch (e) {
 			if (token !== seq || u !== url) return;
-			// A failed refresh keeps the rows on screen.
-			if (!(background && loaded === u)) error = e instanceof ApiError ? e.message : 'Could not load compliance.';
+			const msg = e instanceof ApiError ? e.message : 'Could not load compliance.';
+			// A failed refresh keeps the rows on screen but says they may be out of date.
+			if (background && loaded === u) refreshError = msg;
+			else error = msg;
 		}
 	}
 
 	$effect(() => {
 		url;
-		untrack(() => { loaded = ''; data = null; load(); });
+		untrack(() => { loaded = ''; data = null; refreshError = ''; load(); });
 		return () => { seq++; };
 	});
 
@@ -56,9 +60,11 @@
 	});
 
 	function saved(c: StrataCompliance) {
-		seq++;
 		data = c;
 		loaded = url;
+		// A refresh may have read newer documents while the save was in
+		// flight; reload so the snapshot never wins over fresher data.
+		load(true);
 	}
 
 	const STATUS: Record<ComplianceStatus, { label: string; tone: 'danger' | 'warning' | 'success' }> = {
@@ -111,6 +117,14 @@
 			</div>
 		{/if}
 	</div>
+	{#if refreshError}
+		<div class="alert alert-error alert-soft mb-2 flex flex-wrap items-center justify-between gap-2" role="alert">
+			<span>{refreshError} These statuses may be out of date.</span>
+			<Button size="sm" variant="secondary" onclick={() => load(true)}>
+				<span aria-hidden="true">Retry</span><span class="sr-only">Retry compliance</span>
+			</Button>
+		</div>
+	{/if}
 	{#if data?.lapsed_agm_date}
 		<p class="alert alert-warning alert-soft mb-2">
 			<span>Last set AGM <DateText iso={data.lapsed_agm_date} /> has passed — set the next one.</span>
