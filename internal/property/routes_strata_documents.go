@@ -41,6 +41,8 @@ func registerStrataDocumentRoutes(mux *http.ServeMux, d module.Deps) {
 	handle("GET "+base+"/{doc}/file", auth.PermPropertyRead, downloadStrataDocumentHandler)
 	handle("POST "+base+"/{doc}/reindex", auth.PermPropertyWrite, reindexStrataDocumentHandler)
 	handle("DELETE "+base+"/{doc}", auth.PermPropertyWrite, deleteStrataDocumentHandler)
+	handle("GET /api/v1/orgs/{org}/strata-schemes/{id}/compliance", auth.PermPropertyRead, getStrataComplianceHandler)
+	handle("PUT /api/v1/orgs/{org}/strata-schemes/{id}/next-agm", auth.PermPropertyWrite, setNextAGMHandler)
 	mux.Handle("POST /api/v1/orgs/{org}/strata-schemes/{id}/ask",
 		d.Auth.RequireOrg(auth.PermPropertyRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			askStrataHandler(w, r, d)

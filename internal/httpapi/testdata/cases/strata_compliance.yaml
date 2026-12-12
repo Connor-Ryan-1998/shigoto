@@ -1,0 +1,98 @@
+# Strata compliance routes: the compliance summary and the next AGM date,
+# with permissions, org isolation and the officer-position gate. Status and
+# AGM rules are owned by internal/property/testdata/strata_compliance.yaml;
+# latest-per-type by strata_compliance_integration_test.go. Dates here are
+# far past or far future so the cases do not depend on today.
+seed:
+  orgs: [acme, other]
+  users:
+    owner: {org: acme, role: owner}
+    keeper: {org: acme, role: bookkeeper}
+    other_owner: {org: other, role: owner}
+  strata_schemes:
+    s_chair: {org: acme, name: Harbour View CTS, positions: [chairperson]}
+    s_none: {org: acme, name: Plain CTS, positions: [secretary]}
+    s_other: {org: other, name: Elsewhere CTS, positions: [chairperson, treasurer]}
+  strata_documents:
+    d_pool: {scheme: s_chair, type: pool_safety_certificate, title: Pool cert, date: "2098-01-01", valid_until: "2099-01-01"}
+    d_val: {scheme: s_chair, type: insurance_valuation, title: Valuation, date: "1999-01-01", valid_until: "2000-01-01"}
+    d_minutes: {scheme: s_chair, title: AGM minutes}
+
+cases:
+  - name: readers see the latest compliance reports, worst first
+    as: [owner, keeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/compliance"}
+    expect:
+      status: 200
+      body:
+        next_agm: null
+        lapsed_agm_date: null
+        reports:
+          - doc_type: insurance_valuation
+            document_id: "{d_val}"
+            title: Valuation
+            document_date: "1999-01-01"
+            valid_until: "2000-01-01"
+            status: expired
+          - doc_type: pool_safety_certificate
+            document_id: "{d_pool}"
+            status: current
+
+  - name: scheme without chairperson or treasurer is forbidden
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_none}/compliance"}
+    expect: {status: 403, body: {error: the organisation holds no chairperson or treasurer position on this scheme}, exact: true}
+
+  - name: another org's scheme is not found
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_other}/compliance"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: another org cannot read our compliance
+    as: other_owner
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/compliance"}
+    expect: {status: 404}
+
+  - name: bookkeeper cannot set the next AGM
+    as: keeper
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {next_agm_date: "2099-03-14"}}
+    expect: {status: 403}
+    unchanged: [strata_schemes]
+
+  - name: next AGM in the past is rejected
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {next_agm_date: "2000-01-01"}}
+    expect: {status: 422}
+    unchanged: [strata_schemes]
+
+  - name: badly formatted next AGM is rejected
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {next_agm_date: "14/03/2099"}}
+    expect: {status: 422}
+    unchanged: [strata_schemes]
+
+  - name: next AGM on a non-officer scheme is forbidden
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_none}/next-agm", body: {next_agm_date: "2099-03-14"}}
+    expect: {status: 403, body: {error: the organisation holds no chairperson or treasurer position on this scheme}, exact: true}
+    unchanged: [strata_schemes]
+
+  - name: owner sets the next AGM and gets the updated compliance
+    as: owner
+    isolate: true
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {next_agm_date: "2099-03-14"}}
+    expect:
+      status: 200
+      body:
+        next_agm: {date: "2099-03-14", source: set}
+        reports:
+          - doc_type: insurance_valuation
+            status: expired
+          - doc_type: pool_safety_certificate
+            status: before_agm
+
+  - name: owner clears the next AGM
+    as: owner
+    isolate: true
+    request: {method: PUT, path: "/api/v1/orgs/acme/strata-schemes/{s_chair}/next-agm", body: {next_agm_date: null}}
+    expect: {status: 200, body: {next_agm: null}}
