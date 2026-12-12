@@ -128,8 +128,9 @@ UI controls also reflect module availability and current permissions.
 Keep the portal's layout tree, endpoints, and domain types separate from staff
 interfaces. Share presentation components, not staff navigation, organization
 switching, private invoice fields, mutation controls, or password/SSO re-login.
-Tenant-only rent navigation remains tenant-only. Customer records remain
-contact-scoped server-side.
+Tenant-only rent navigation remains tenant-only. Strata members see only
+their scheme's strata section (Strata, Assets, Forecast), read-only, with no
+Invoices nav. Customer records remain contact-scoped server-side.
 
 Preserve warnings and invoice links after lease or expense changes. Closing an
 action dialog must not hide a required financial review. Existing invoices are
@@ -252,6 +253,10 @@ screens that need no route-specific rewrite.
 | `portal/[org]/repairs/+page.svelte` | Tenant-only repair cards with status; Report a repair only with a current lease | `+page.svelte.test.ts`, `internal/httpapi/testdata/cases/portal_maintenance.yaml` |
 | `portal/[org]/repairs/new/+page.svelte` | Dedicated guarded editor; urgent call-now banner; times that suit and access preference; camera/library/voice media uploaded immediately with progress, Retry/Remove; submit blocked while uploading | `+page.svelte.test.ts`, `lib/test/editors/portal-repair-new.yaml`, `lib/modules/property/MediaPicker.test.ts`, `VoiceRecorder.test.ts`, `e2e/maintenance.spec.ts` |
 | `portal/[org]/repairs/[id]/+page.svelte` | Status; VisitCard (confirm with access choice, request change, withdraw entry until start); editable times until confirmed; newest-first timeline (no staff notes), inline message composer, add media, cancel while new/viewed | `+page.svelte.test.ts`, `lib/test/editors/portal-repair-comment.yaml`, `lib/test/editors/portal-request-change.yaml`, `portal_maintenance.yaml`, `e2e/maintenance.spec.ts` |
+| `portal/[org]/strata/+page.svelte` | Strata member only; scheme name and CTS; Compliance card (next AGM set/estimated/not set, plain lapsed-AGM note, shared `ComplianceReports` linking to portal files); Documents table (title link, type, date, valid until, pages); no editing or assistant; retry on failure | `+page.svelte.test.ts`, `internal/httpapi/testdata/cases/portal_strata.yaml` |
+| `portal/[org]/strata/assets/+page.svelte` | Strata member only; read-only shared `AssetRegisterTable` (FY labels from forecast settings, July default); empty state | `+page.svelte.test.ts`, `portal_strata.yaml` |
+| `portal/[org]/strata/forecast/+page.svelte` | Strata member only; read-only shared `ForecastView`; Print report link; "No forecast has been prepared yet." without settings | `+page.svelte.test.ts`, `portal_strata.yaml` |
+| `portal/[org]/strata/forecast/print/+page.svelte` | Strata member only; shared `ForecastReport` (A4 landscape while open) with back link | `+page.svelte.test.ts` |
 | `login/+page.svelte` | Shared fields/actions/feedback; pending-request input locks | `+page.test.ts`, all browser suites |
 | `auth/magic/+page.svelte` | Compact status/error layout; one-use token handling retained | `+page.test.ts`, `e2e/portal.spec.ts` |
 | `invite/[token]/+page.svelte` | Compact shared-field form; existing invalid/expired states retained | `+page.test.ts`, `e2e/invite.spec.ts` |

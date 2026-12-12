@@ -8,8 +8,10 @@
 
 	type PortalOrg = { slug: string; name: string; role: string };
 
-	// Clients land on their hub; tenants on invoices.
-	const landing = (o: PortalOrg) => `/portal/${o.slug}/${o.role === 'client' ? 'hub' : 'invoices'}`;
+	// Clients land on their hub, strata members on their scheme, tenants on
+	// invoices.
+	const LANDING: Record<string, string> = { client: 'hub', strata_member: 'strata' };
+	const landing = (o: PortalOrg) => `/portal/${o.slug}/${LANDING[o.role] ?? 'invoices'}`;
 
 	let status = $state<'loading' | 'error' | 'ready'>('loading');
 	let errorMessage = $state('');

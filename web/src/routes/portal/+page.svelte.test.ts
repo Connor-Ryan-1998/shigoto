@@ -16,4 +16,10 @@ describe('portal org picker', () => {
 		render(Page);
 		await expect.poll(() => goto.mock.calls.at(-1)?.[0]).toBe('/portal/acme/invoices');
 	});
+
+	it('sends a single strata member org to their strata section', async () => {
+		mockApi({ 'GET /api/v1/portal/orgs': [{ slug: 'acme', name: 'Acme', role: 'strata_member' }] });
+		render(Page);
+		await expect.poll(() => goto.mock.calls.at(-1)?.[0]).toBe('/portal/acme/strata');
+	});
 });

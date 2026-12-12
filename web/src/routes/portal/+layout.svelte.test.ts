@@ -23,6 +23,26 @@ beforeEach(() => {
 });
 
 describe('portal layout', () => {
+	it('gives strata members Strata, Assets and Forecast and nothing else', () => {
+		setPage({ params: { org: 'acme' }, url: new URL('http://localhost/portal/acme/strata/assets') });
+		session.setMe(meWithOrgs([{ slug: 'acme', name: 'Acme', role: 'strata_member', portal: true }]));
+		render(Layout, { children: childSnippet() });
+		expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('href')).toBe('/portal/acme/strata');
+		expect(screen.getByRole('link', { name: 'Assets' }).getAttribute('aria-current')).toBe('page');
+		expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('aria-current')).toBeNull();
+		expect(screen.getByRole('link', { name: 'Forecast' }).getAttribute('href')).toBe('/portal/acme/strata/forecast');
+		for (const name of ['Invoices', 'Hub', 'Documents', 'Rent', 'Repairs']) {
+			expect(screen.queryByRole('link', { name })).toBeNull();
+		}
+	});
+
+	it('gives strata members no strata links without the property module', () => {
+		session.setModules(['timesheets']);
+		session.setMe(meWithOrgs([{ slug: 'acme', name: 'Acme', role: 'strata_member', portal: true }]));
+		render(Layout, { children: childSnippet() });
+		expect(screen.queryByRole('link', { name: 'Strata' })).toBeNull();
+	});
+
 	it('gives clients Hub, Documents and Invoices but no tenant links', () => {
 		setPage({ params: { org: 'acme' }, url: new URL('http://localhost/portal/acme/hub') });
 		session.setMe(meWithOrgs([{ slug: 'acme', name: 'Acme', role: 'client', portal: true }]));

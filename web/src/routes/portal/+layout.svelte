@@ -8,7 +8,7 @@
 
 	// The portal's own minimal shell - no staff nav, no org switcher, no
 	// module registry: it only ever shows a tenant/client their own org's
-	// invoices and (tenants only) rent. Kept entirely separate from
+	// invoices and (tenants only) rent, or a strata member their scheme. Kept entirely separate from
 	// [org]/+layout.svelte so no staff navigation or data can ever render
 	// here (global-constraints.md "Portal isolation").
 	let { children } = $props();
@@ -22,6 +22,17 @@
 	// shell first. !o.portal is a staff org (the API omits `portal` for
 	// owner/staff/bookkeeper memberships).
 	const staffOrg = $derived(session.me?.orgs.find((o) => !o.portal) ?? null);
+
+	// Strata members review one scheme: summary, register and forecast. The
+	// longest matching link is the current one (Strata is a prefix of both).
+	const strataLinks = $derived([
+		[`/portal/${org}/strata`, 'Strata'],
+		[`/portal/${org}/strata/assets`, 'Assets'],
+		[`/portal/${org}/strata/forecast`, 'Forecast']
+	] as const);
+	const strataSection = $derived(
+		strataLinks.map(([href]) => href).filter((href) => page.url.pathname === href || page.url.pathname.startsWith(`${href}/`)).at(-1) ?? ''
+	);
 
 	const themeIcon = $derived(
 		theme.current === 'system' ? 'auto' : theme.current === 'light' ? 'sun' : 'moon'
@@ -58,7 +69,15 @@
 					<a class={['btn btn-ghost btn-sm', page.url.pathname.startsWith(`/portal/${org}/rent`) && 'bg-primary/12 font-semibold text-primary']} href={`/portal/${org}/rent`} aria-current={page.url.pathname.startsWith(`/portal/${org}/rent`) ? 'page' : undefined}>Rent</a>
 					<a class={['btn btn-ghost btn-sm', page.url.pathname.startsWith(`/portal/${org}/repairs`) && 'bg-primary/12 font-semibold text-primary']} href={`/portal/${org}/repairs`} aria-current={page.url.pathname.startsWith(`/portal/${org}/repairs`) ? 'page' : undefined}>Repairs</a>
 				{/if}
-				<a class={['btn btn-ghost btn-sm', page.url.pathname.startsWith(`/portal/${org}/invoices`) && 'bg-primary/12 font-semibold text-primary']} href={`/portal/${org}/invoices`} aria-current={page.url.pathname.startsWith(`/portal/${org}/invoices`) ? 'page' : undefined}>Invoices</a>
+				{#if currentOrg?.role === 'strata_member'}
+					{#if session.modules.includes('property')}
+						{#each strataLinks as [href, label] (href)}
+							<a class={['btn btn-ghost btn-sm', strataSection === href && 'bg-primary/12 font-semibold text-primary']} {href} aria-current={strataSection === href ? 'page' : undefined}>{label}</a>
+						{/each}
+					{/if}
+				{:else}
+					<a class={['btn btn-ghost btn-sm', page.url.pathname.startsWith(`/portal/${org}/invoices`) && 'bg-primary/12 font-semibold text-primary']} href={`/portal/${org}/invoices`} aria-current={page.url.pathname.startsWith(`/portal/${org}/invoices`) ? 'page' : undefined}>Invoices</a>
+				{/if}
 
 			</nav>
 		{/if}
