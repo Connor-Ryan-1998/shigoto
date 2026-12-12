@@ -8,6 +8,7 @@
 	import Field from '../../../components/Field.svelte';
 	import Select from '../../../components/Select.svelte';
 	import Button from '../../../components/Button.svelte';
+	import { contactKindLabel } from '../contacts/ContactDialog.svelte';
 
 	let {
 		open = $bindable(false),
@@ -44,7 +45,7 @@
 	});
 
 	const options = $derived(
-		contacts.map((c) => ({ value: String(c.id), label: `${c.name} (${c.kind})` }))
+		contacts.map((c) => ({ value: String(c.id), label: `${c.name} (${contactKindLabel(c.kind)})` }))
 	);
 
 	function submit() {
@@ -81,7 +82,7 @@
 			<Button onclick={() => (open = false)}>Done</Button>
 		</div>
 	{:else if contacts.length === 0}
-		<p>No tenant or client contacts yet.</p>
+		<p>No tenant, client or strata member contacts yet.</p>
 		<div class="flex justify-end gap-3">
 			<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
 		</div>

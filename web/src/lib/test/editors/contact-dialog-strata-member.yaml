@@ -1,0 +1,18 @@
+id: contact-create-strata-member
+component: ContactDialog
+props: {open: true, org: acme}
+callbacks: [onsaved]
+api:
+  GET /api/v1/orgs/acme/strata-schemes:
+    - {id: 7, name: Harbour View CTS, cts_number: "12345", is_chairperson: false, is_secretary: true,
+       is_treasurer: false, properties: []}
+fill: {Contact kind: strata_member, Name: Lot 4 Owner, Email: lot4@example.com, Strata scheme: "7"}
+submit: Create contact
+request: POST /api/v1/orgs/acme/contacts
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

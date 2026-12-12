@@ -174,7 +174,7 @@
 		try {
 			const org = page.params.org;
 			const all = await api<Contact[]>('GET', `/api/v1/orgs/${org}/contacts`);
-			portalContacts = all.filter((c) => c.kind === 'tenant' || c.kind === 'client');
+			portalContacts = all.filter((c) => c.kind === 'tenant' || c.kind === 'client' || c.kind === 'strata_member');
 		} catch (e) {
 			portalInviteError = e instanceof ApiError ? e.message : 'Something went wrong.';
 		}

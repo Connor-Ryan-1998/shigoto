@@ -79,3 +79,27 @@ describe('members page - revoke invite', () => {
 		expect(screen.getByText('pending@example.com — staff')).toBeTruthy();
 	});
 });
+
+describe('members page - portal invite', () => {
+	it('offers strata members alongside tenants and clients, but not suppliers', async () => {
+		apiMock.mockImplementation((method: string, path: string) => {
+			if (method === 'GET' && path.endsWith('/members')) return Promise.resolve(MEMBERS);
+			if (method === 'GET' && path.endsWith('/invites')) return Promise.resolve([]);
+			if (method === 'GET' && path.endsWith('/contacts'))
+				return Promise.resolve([
+					{ id: 1, name: 'Tina', kind: 'tenant' },
+					{ id: 2, name: 'Sam Supplier', kind: 'supplier' },
+					{ id: 3, name: 'Lot 4 Owner', kind: 'strata_member', strata_scheme_id: 7 }
+				]);
+			return Promise.reject(new Error(`unexpected call ${method} ${path}`));
+		});
+
+		render(Page);
+		await screen.findByText('owner@example.com');
+		await fireEvent.click(screen.getByRole('button', { name: 'Invite to portal' }));
+
+		expect(await screen.findByRole('option', { name: 'Lot 4 Owner (Strata member)' })).toBeTruthy();
+		expect(screen.getByRole('option', { name: 'Tina (Tenant)' })).toBeTruthy();
+		expect(screen.queryByRole('option', { name: /Sam Supplier/ })).toBeNull();
+	});
+});
