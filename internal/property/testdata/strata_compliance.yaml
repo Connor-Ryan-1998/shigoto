@@ -1,0 +1,73 @@
+# ResolveNextAGM(set_agm, last_agm, today) and, when valid_until is given,
+# ComplianceStatusOf(valid_until, next, today). Omitted want_next means no
+# next AGM is known; omitted want_lapsed means no lapsed set date.
+- name: expires today is still current
+  today: "2026-12-12"
+  valid_until: "2026-12-12"
+  want_status: current
+
+- name: expired yesterday
+  today: "2026-12-12"
+  valid_until: "2026-12-11"
+  want_status: expired
+
+- name: expires on the AGM date is before AGM
+  today: "2026-12-12"
+  set_agm: "2027-03-14"
+  valid_until: "2027-03-14"
+  want_next: "2027-03-14"
+  want_source: set
+  want_status: before_agm
+
+- name: expires the day after the AGM is current
+  today: "2026-12-12"
+  set_agm: "2027-03-14"
+  valid_until: "2027-03-15"
+  want_next: "2027-03-14"
+  want_source: set
+  want_status: current
+
+- name: no AGM known and expiring tomorrow is current
+  today: "2026-12-12"
+  valid_until: "2026-12-13"
+  want_status: current
+
+- name: AGM set for today is still the next AGM
+  today: "2026-12-12"
+  set_agm: "2026-12-12"
+  want_next: "2026-12-12"
+  want_source: set
+
+- name: set AGM wins over minutes
+  today: "2026-12-12"
+  set_agm: "2027-04-01"
+  last_agm: "2026-03-14"
+  want_next: "2027-04-01"
+  want_source: set
+
+- name: no set AGM estimates a year after the last AGM minutes
+  today: "2026-12-12"
+  last_agm: "2026-03-14"
+  want_next: "2027-03-14"
+  want_source: estimated
+
+- name: passed set AGM falls back to the estimate and is reported lapsed
+  today: "2026-12-12"
+  set_agm: "2026-11-30"
+  last_agm: "2026-03-01"
+  valid_until: "2027-02-01"
+  want_next: "2027-03-01"
+  want_source: estimated
+  want_lapsed: "2026-11-30"
+  want_status: before_agm
+
+- name: passed set AGM without minutes leaves no next AGM
+  today: "2026-12-12"
+  set_agm: "2026-11-30"
+  want_lapsed: "2026-11-30"
+
+- name: estimate already in the past leaves no next AGM
+  today: "2026-12-12"
+  last_agm: "2025-09-01"
+  valid_until: "2027-01-01"
+  want_status: current
