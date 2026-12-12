@@ -1,6 +1,7 @@
 // Package portal implements the contact-scoped portal API: what a signed-in
 // tenant or client may see of their own org - their invoices and, for
-// tenants, their leases. Every query here is scoped by both org_id and the
+// tenants, their leases - and, for a strata member, their one strata
+// scheme's records, read-only (strata.go). Every query here is scoped by both org_id and the
 // caller's own contact_id (global-constraints.md "Portal isolation"); none
 // of it is reachable without a tenant/client membership, enforced by
 // auth.Auth.RequirePortal before these functions ever run.

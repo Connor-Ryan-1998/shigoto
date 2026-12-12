@@ -389,7 +389,11 @@ var clockNow = time.Now
 // "yesterday" against a parsed date, rejecting same-day input (e.g. a bond
 // lodgement dated today, submitted before 10am Brisbane time) and shifting
 // BondWarnings' 10-day boundary by a day.
-func today(d module.Deps) time.Time {
+func today(d module.Deps) time.Time { return Today(d) }
+
+// Today is today's date in the configured location as a UTC midnight; see
+// today.
+func Today(d module.Deps) time.Time {
 	loc := d.Cfg.Location
 	if loc == nil {
 		loc = time.UTC

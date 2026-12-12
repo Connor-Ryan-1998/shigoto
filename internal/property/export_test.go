@@ -10,7 +10,6 @@ import "time"
 
 var (
 	CreateBondDraft = createBondDraft
-	Today           = today
 )
 
 const (

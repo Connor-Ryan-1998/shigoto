@@ -28,15 +28,18 @@ type complianceReportResponse struct {
 	Status       string `json:"status"`
 }
 
-type strataComplianceResponse struct {
+// StrataComplianceResponse is a scheme compliance summary as JSON, shared
+// by the staff and strata member portal routes.
+type StrataComplianceResponse struct {
 	Today         string                     `json:"today"`
 	NextAGM       *nextAGMResponse           `json:"next_agm"`
 	LapsedAGMDate *string                    `json:"lapsed_agm_date"`
 	Reports       []complianceReportResponse `json:"reports"`
 }
 
-func strataComplianceToResponse(c StrataCompliance) strataComplianceResponse {
-	out := strataComplianceResponse{Today: c.Today.Format(time.DateOnly), LapsedAGMDate: dateOnlyPtr(c.LapsedAGM),
+// StrataComplianceJSON renders c for the API.
+func StrataComplianceJSON(c StrataCompliance) StrataComplianceResponse {
+	out := StrataComplianceResponse{Today: c.Today.Format(time.DateOnly), LapsedAGMDate: dateOnlyPtr(c.LapsedAGM),
 		Reports: make([]complianceReportResponse, len(c.Reports))}
 	if c.NextAGM != nil {
 		out.NextAGM = &nextAGMResponse{Date: c.NextAGM.Date.Format(time.DateOnly), Source: c.NextAGM.Source}
@@ -55,7 +58,7 @@ func getStrataComplianceHandler(w http.ResponseWriter, r *http.Request, d module
 		module.WriteCoreError(w, err)
 		return
 	}
-	module.WriteJSON(w, http.StatusOK, strataComplianceToResponse(c))
+	module.WriteJSON(w, http.StatusOK, StrataComplianceJSON(c))
 }
 
 // nextAGMRequest is PUT /strata-schemes/{id}/next-agm's body. The field is
@@ -120,5 +123,5 @@ func setNextAGMHandler(w http.ResponseWriter, r *http.Request, d module.Deps, sc
 		module.WriteCoreError(w, err)
 		return
 	}
-	module.WriteJSON(w, http.StatusOK, strataComplianceToResponse(c))
+	module.WriteJSON(w, http.StatusOK, StrataComplianceJSON(c))
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"shigoto/internal/auth"
 	"shigoto/internal/core"
@@ -81,7 +82,9 @@ func (b strataAssetBody) asset(id int64) StrataAsset {
 		LifeYears: b.LifeYears, NextDueFY: b.NextDueFY, ReplacementCost: core.Cents(b.ReplacementCost), Notes: b.Notes}
 }
 
-type strataAssetResponse struct {
+// StrataAssetResponse is an asset register item as JSON, shared by the
+// staff and strata member portal routes.
+type StrataAssetResponse struct {
 	ID              int64  `json:"id"`
 	Location        string `json:"location"`
 	WorkType        string `json:"work_type"`
@@ -104,26 +107,35 @@ func yearOne(ctx context.Context, q core.Querier, orgID, schemeID int64) (int, e
 	return YearOneFY(s.OpeningAsAt, s.FYStartMonth), nil
 }
 
-func assetResponse(a StrataAsset, y1 int) strataAssetResponse {
-	return strataAssetResponse{ID: a.ID, Location: a.Location, WorkType: a.WorkType, Description: a.Description,
+func assetResponse(a StrataAsset, y1 int) StrataAssetResponse {
+	return StrataAssetResponse{ID: a.ID, Location: a.Location, WorkType: a.WorkType, Description: a.Description,
 		LifeYears: a.LifeYears, NextDueFY: a.NextDueFY, ReplacementCost: int64(a.ReplacementCost),
 		CostUpdatedOn: a.CostUpdatedOn.Format(time.DateOnly), Notes: a.Notes, Overdue: y1 > 0 && a.NextDueFY < y1}
 }
 
-func listStrataAssetsHandler(w http.ResponseWriter, r *http.Request, d module.Deps, s StrataScheme) {
-	assets, err := ListStrataAssets(r.Context(), d.Pool, s.OrgID, s.ID)
+// ListStrataAssetsJSON lists scheme schemeID's register with overdue flags
+// against the forecast's year 1.
+func ListStrataAssetsJSON(ctx context.Context, q core.Querier, orgID, schemeID int64) ([]StrataAssetResponse, error) {
+	assets, err := ListStrataAssets(ctx, q, orgID, schemeID)
 	if err != nil {
-		module.WriteCoreError(w, err)
-		return
+		return nil, err
 	}
-	y1, err := yearOne(r.Context(), d.Pool, s.OrgID, s.ID)
+	y1, err := yearOne(ctx, q, orgID, schemeID)
 	if err != nil {
-		module.WriteCoreError(w, err)
-		return
+		return nil, err
 	}
-	resp := make([]strataAssetResponse, len(assets))
+	resp := make([]StrataAssetResponse, len(assets))
 	for i, a := range assets {
 		resp[i] = assetResponse(a, y1)
+	}
+	return resp, nil
+}
+
+func listStrataAssetsHandler(w http.ResponseWriter, r *http.Request, d module.Deps, s StrataScheme) {
+	resp, err := ListStrataAssetsJSON(r.Context(), d.Pool, s.OrgID, s.ID)
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
 	}
 	module.WriteJSON(w, http.StatusOK, resp)
 }
@@ -274,7 +286,7 @@ func recordStrataWorkHandler(w http.ResponseWriter, r *http.Request, d module.De
 	}
 	module.WriteJSON(w, http.StatusCreated, struct {
 		Work  strataWorkResponse  `json:"work"`
-		Asset strataAssetResponse `json:"asset"`
+		Asset StrataAssetResponse `json:"asset"`
 	}{workResponse(wk), assetResponse(a, y1)})
 }
 
@@ -354,12 +366,13 @@ type forecastResultJSON struct {
 	SmoothBase int64              `json:"smooth_base"`
 }
 
-// forecastResponse carries the register the forecast was computed from, so
-// a page never pairs one revision's assets with another's forecast.
-type forecastResponse struct {
+// StrataForecastResponse carries the register the forecast was computed
+// from, so a page never pairs one revision's assets with another's
+// forecast. Shared by the staff and strata member portal routes.
+type StrataForecastResponse struct {
 	Settings *forecastSettingsJSON `json:"settings"`
 	Forecast *forecastResultJSON   `json:"forecast"`
-	Assets   []strataAssetResponse `json:"assets"`
+	Assets   []StrataAssetResponse `json:"assets"`
 }
 
 func cents64(xs []core.Cents) []int64 {
@@ -387,10 +400,10 @@ func settingsJSON(s StrataForecastSettings) *forecastSettingsJSON {
 
 // forecastFor computes the scheme's forecast; settings and forecast are nil
 // (and assets empty) when no settings are saved.
-func forecastFor(ctx context.Context, q core.Querier, s StrataScheme) (forecastResponse, error) {
+func forecastFor(ctx context.Context, q core.Querier, s StrataScheme) (StrataForecastResponse, error) {
 	fc, err := ComputeStrataForecast(ctx, q, s.OrgID, s.ID)
 	if err != nil || fc == nil {
-		return forecastResponse{Assets: []strataAssetResponse{}}, err
+		return StrataForecastResponse{Assets: []StrataAssetResponse{}}, err
 	}
 	res := fc.Result
 	out := &forecastResultJSON{SmoothBase: int64(res.SmoothBase),
@@ -408,22 +421,26 @@ func forecastFor(ctx context.Context, q core.Querier, s StrataScheme) (forecastR
 			Expenditure: cents64(it.Expenditure), Accrual: cents64(it.Accrual)}
 	}
 	y1 := YearOneFY(fc.Settings.OpeningAsAt, fc.Settings.FYStartMonth)
-	assets := make([]strataAssetResponse, len(fc.Assets))
+	assets := make([]StrataAssetResponse, len(fc.Assets))
 	for i, a := range fc.Assets {
 		assets[i] = assetResponse(a, y1)
 	}
-	return forecastResponse{Settings: settingsJSON(fc.Settings), Forecast: out, Assets: assets}, nil
+	return StrataForecastResponse{Settings: settingsJSON(fc.Settings), Forecast: out, Assets: assets}, nil
+}
+
+// ReadStrataForecast computes scheme s's forecast from one read-only
+// snapshot, so settings, overrides, register and works agree.
+func ReadStrataForecast(ctx context.Context, pool *pgxpool.Pool, s StrataScheme) (StrataForecastResponse, error) {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return StrataForecastResponse{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // read-only; nothing to keep
+	return forecastFor(ctx, tx, s)
 }
 
 func getStrataForecastHandler(w http.ResponseWriter, r *http.Request, d module.Deps, s StrataScheme) {
-	// One snapshot: settings, overrides, register and works must agree.
-	tx, err := d.Pool.BeginTx(r.Context(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		module.WriteCoreError(w, err)
-		return
-	}
-	defer tx.Rollback(r.Context()) //nolint:errcheck // read-only; nothing to keep
-	resp, err := forecastFor(r.Context(), tx, s)
+	resp, err := ReadStrataForecast(r.Context(), d.Pool, s)
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return
@@ -454,7 +471,7 @@ func putStrataForecastHandler(w http.ResponseWriter, r *http.Request, d module.D
 		settings.Overrides[o.FY] = core.Cents(o.Amount)
 	}
 	p := auth.From(r.Context())
-	var resp forecastResponse
+	var resp StrataForecastResponse
 	err = module.RunInTx(r.Context(), d.Pool, func(tx pgx.Tx) error {
 		if _, err := PutStrataForecastSettings(r.Context(), tx, s.OrgID, s.ID, settings); err != nil {
 			return err

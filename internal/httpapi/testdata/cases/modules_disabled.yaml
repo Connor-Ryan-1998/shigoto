@@ -6,8 +6,12 @@ seed:
   users:
     owner: {org: acme, role: owner}
     tenant: {org: acme, role: tenant, contact: c_tenant}
+    member: {org: acme, role: strata_member, contact: c_member}
+  strata_schemes:
+    s: {org: acme, name: Harbour CTS}
   contacts:
     c_tenant: {org: acme, kind: tenant, name: Tenant}
+    c_member: {org: acme, kind: strata_member, name: Lot 4, strata_scheme: s}
   properties:
     prop: {org: acme}
   leases:
@@ -22,6 +26,11 @@ cases:
   - name: property routes are gone when property is disabled
     as: owner
     request: {method: GET, path: /api/v1/orgs/acme/properties}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: strata portal routes are gone when property is disabled
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata}
     expect: {status: 404, body: {error: not found}, exact: true}
 
   - name: timesheets routes are gone when timesheets is disabled

@@ -10,7 +10,9 @@ seed:
     client: {org: acme, role: client, contact: c_client}
     tenant: {org: acme, role: tenant, contact: c_tenant}
     beta_member: {org: beta, role: strata_member, contact: c_beta}
+    member_blank: {org: acme, role: strata_member, contact: c_blank}
   strata_schemes:
+    s_blank: {org: acme, name: Blank CTS}
     s_harbour: {org: acme, name: Harbour View CTS, cts: "12345", positions: [secretary]}
     s_other: {org: acme, name: Other CTS, positions: [chairperson, treasurer]}
     s_beta: {org: beta, name: Beta CTS, positions: [treasurer]}
@@ -19,6 +21,16 @@ seed:
     c_client: {org: acme, kind: client, name: Client}
     c_tenant: {org: acme, kind: tenant, name: Tenant}
     c_beta: {org: beta, kind: strata_member, name: Beta Owner, strata_scheme: s_beta}
+    c_blank: {org: acme, kind: strata_member, name: Blank Owner, strata_scheme: s_blank}
+  strata_documents:
+    d_levy: {scheme: s_harbour, type: levy_notice, title: Levy Q3}
+    d_pool: {scheme: s_harbour, type: pool_safety_certificate, title: Pool cert, date: "2098-01-01", valid_until: "2099-01-01"}
+    d_other_scheme: {scheme: s_other, title: Not yours}
+  strata_assets:
+    a_roof: {scheme: s_harbour, description: Roof tiles, cost: 2326700, life: 25, next_due_fy: 2033}
+    a_other: {scheme: s_other, description: Their roof, cost: 100000, life: 25, next_due_fy: 2030}
+  strata_forecasts:
+    s_harbour: {opening: 3029000, as_at: "2025-09-30", method: smooth}
 
 cases:
   - name: member is listed in the portal org picker
@@ -62,3 +74,101 @@ cases:
       body: {role: staff}
     expect: {status: 409, body: {error: "this member's role is managed through portal access, not here"}, exact: true}
     unchanged: [memberships, audit_log]
+
+  # The strata section (newest document first): the member's own scheme only, read-only, whatever
+  # positions the org holds (here only secretary).
+  - name: member sees their scheme summary and compliance
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata}
+    expect:
+      status: 200
+      body:
+        name: Harbour View CTS
+        cts_number: "12345"
+        compliance:
+          next_agm: null
+          reports: [{doc_type: pool_safety_certificate, document_id: "{d_pool}", status: current}]
+
+  - name: member lists every document type of their scheme only
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata/documents}
+    expect:
+      status: 200
+      body:
+        - {id: "{d_pool}", doc_type: pool_safety_certificate, valid_until: "2099-01-01"}
+        - {id: "{d_levy}", doc_type: levy_notice, title: Levy Q3}
+
+  - name: member documents carry no indexing internals
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata/documents}
+    expect:
+      status: 200
+      exact: true
+      body:
+        - {id: "{d_pool}", doc_type: pool_safety_certificate, title: Pool cert, document_date: "2098-01-01", valid_until: "2099-01-01", page_count: 1}
+        - {id: "{d_levy}", doc_type: levy_notice, title: Levy Q3, document_date: "2024-09-12", valid_until: null, page_count: 1}
+
+  - name: member opens their scheme's document
+    as: member
+    request: {method: GET, path: "/api/v1/portal/acme/strata/documents/{d_levy}/file"}
+    expect:
+      status: 200
+      headers:
+        Content-Type: application/pdf
+        X-Content-Type-Options: nosniff
+
+  - name: another scheme's document is not found
+    as: member
+    request: {method: GET, path: "/api/v1/portal/acme/strata/documents/{d_other_scheme}/file"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: member sees their scheme's register
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata/assets}
+    expect: {status: 200, body: [{id: "{a_roof}", description: Roof tiles}]}
+
+  - name: member sees their scheme's forecast
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata/forecast}
+    expect:
+      status: 200
+      body:
+        settings: {opening_balance: 3029000, levy_method: smooth}
+        assets: [{id: "{a_roof}"}]
+
+  - name: a scheme with nothing yet is empty, not an error
+    as: member_blank
+    request: {method: GET, path: /api/v1/portal/acme/strata/forecast}
+    expect: {status: 200, body: {settings: null, forecast: null, assets: []}, exact: true}
+
+  - name: a scheme with no documents lists none
+    as: member_blank
+    request: {method: GET, path: /api/v1/portal/acme/strata/documents}
+    expect: {status: 200, body: [], exact: true}
+
+  - name: strata portal routes are for strata members only
+    as: [client, tenant, owner, beta_member]
+    request: {method: GET, path: /api/v1/portal/acme/strata}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: members cannot upload documents
+    as: member
+    request: {method: POST, path: /api/v1/portal/acme/strata/documents, body: {}}
+    expect: {status: 405}
+    unchanged: [strata_documents]
+
+  - name: members cannot change the forecast
+    as: member
+    request: {method: PUT, path: /api/v1/portal/acme/strata/forecast, body: {}}
+    expect: {status: 405}
+    unchanged: [strata_forecasts]
+
+  - name: members have no assistant
+    as: member
+    request: {method: POST, path: /api/v1/portal/acme/strata/ask, body: {question: hi}}
+    expect: {status: 404}
+
+  - name: members cannot read the staff forecast of their own scheme
+    as: member
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_harbour}/forecast"}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
