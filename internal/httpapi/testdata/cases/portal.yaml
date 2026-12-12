@@ -118,7 +118,7 @@ cases:
   - name: portal invite refuses a supplier contact
     as: owner
     request: {method: POST, path: "/api/v1/orgs/acme/contacts/{c_supplier}/portal-invite"}
-    expect: {status: 422, body: {error: contact must be a tenant or client}}
+    expect: {status: 422, body: {error: "contact must be a tenant, client or strata member"}}
     unchanged: [users, memberships, magic_links, audit_log]
 
   - name: portal invite refuses a contact without email

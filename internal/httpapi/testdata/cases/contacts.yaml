@@ -11,6 +11,11 @@ seed:
     # the login would be caught.
     c_tenant: {org: acme, kind: tenant, name: Keep, email: tenant@example.com}
     c_foreign: {org: other, kind: client, name: Foreign}
+    c_member: {org: acme, kind: strata_member, name: Lot 4, strata_scheme: s_acme}
+  strata_schemes:
+    s_acme: {org: acme, name: Acme CTS}
+    s_acme2: {org: acme, name: Second CTS}
+    s_other: {org: other, name: Other CTS}
 
 cases:
   - name: bookkeeper and tenant cannot create contacts
@@ -174,3 +179,71 @@ cases:
       status: 200
       body: {id: "{c_tenant}", kind: tenant, name: Updated, email: new@example.com}
     unchanged: [users, memberships]
+
+  # Strata members name one scheme of their own org.
+  - name: owner creates a strata member on a scheme
+    as: owner
+    isolate: true
+    request:
+      method: POST
+      path: /api/v1/orgs/acme/contacts
+      body: {kind: strata_member, name: Lot 7, strata_scheme_id: "{s_acme}"}
+    expect:
+      status: 201
+      body: {kind: strata_member, name: Lot 7, strata_scheme_id: "{s_acme}"}
+
+  - name: a strata member needs a scheme
+    as: owner
+    request:
+      method: POST
+      path: /api/v1/orgs/acme/contacts
+      body: {kind: strata_member, name: Lot 7}
+    expect: {status: 422, body: {error: "invalid input: strata_scheme_id is required for a strata member"}, exact: true}
+    unchanged: [contacts, audit_log]
+
+  - name: a strata member cannot name another org's scheme
+    as: owner
+    request:
+      method: POST
+      path: /api/v1/orgs/acme/contacts
+      body: {kind: strata_member, name: Lot 7, strata_scheme_id: "{s_other}"}
+    expect: {status: 422, body: {error: "invalid input: strata_scheme_id is not a scheme in this organisation"}, exact: true}
+    unchanged: [contacts, audit_log]
+
+  - name: only strata members name a scheme
+    as: owner
+    request:
+      method: POST
+      path: /api/v1/orgs/acme/contacts
+      body: {kind: client, name: C, strata_scheme_id: "{s_acme}"}
+    expect: {status: 422, body: {error: "invalid input: strata_scheme_id is only for strata members"}, exact: true}
+    unchanged: [contacts, audit_log]
+
+  - name: create rejects an unknown kind
+    as: owner
+    request:
+      method: POST
+      path: /api/v1/orgs/acme/contacts
+      body: {kind: landlord, name: L}
+    expect: {status: 422, body: {error: "kind must be tenant, client, supplier or strata_member"}, exact: true}
+    unchanged: [contacts, audit_log]
+
+  - name: owner moves a strata member to another scheme
+    as: owner
+    isolate: true
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/contacts/{c_member}"
+      body: {name: Lot 4, strata_scheme_id: "{s_acme2}"}
+    expect:
+      status: 200
+      body: {id: "{c_member}", kind: strata_member, strata_scheme_id: "{s_acme2}"}
+
+  - name: a strata member edit cannot drop the scheme
+    as: owner
+    request:
+      method: PUT
+      path: "/api/v1/orgs/acme/contacts/{c_member}"
+      body: {name: Lot 4}
+    expect: {status: 422, body: {error: "invalid input: strata_scheme_id is required for a strata member"}, exact: true}
+    unchanged: [contacts, audit_log]

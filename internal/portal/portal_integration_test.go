@@ -599,3 +599,32 @@ func TestMagicLinkSignsInStrataMember(t *testing.T) {
 		t.Fatalf("verify status = %d, body %s", rr.Code, rr.Body)
 	}
 }
+
+func TestPortalInviteStrataMember(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	owner := e.User("owner@example.com", testkit.WithPassword("correct-password"))
+	e.Member(owner, org, auth.Owner)
+	scheme := e.StrataScheme(org)
+	member := e.Contact(org, testkit.Kind("strata_member"), testkit.Name("Lot 4"), testkit.Email("lot4@example.com"), testkit.Scheme(scheme.ID))
+
+	sink := &mailSink{}
+	s := e.Login(owner, e.Handler(testkit.Mailer(sink.mailer())))
+	rr := s.Do(http.MethodPost, "/api/v1/orgs/acme/contacts/"+strconv.FormatInt(member.ID, 10)+"/portal-invite", nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("portal-invite status = %d, body %s", rr.Code, rr.Body)
+	}
+	var role string
+	if err := e.Pool.QueryRow(e.Ctx, `
+		SELECT m.role FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE u.email = 'lot4@example.com' AND m.org_id = $1 AND m.contact_id = $2`, org.ID, member.ID,
+	).Scan(&role); err != nil {
+		t.Fatalf("querying membership: %v", err)
+	}
+	if role != "strata_member" {
+		t.Errorf("membership role = %q, want strata_member", role)
+	}
+	if msgs := sink.messages(); len(msgs) != 1 || msgs[0].Subject != "Your acme org strata portal" {
+		t.Errorf("messages = %+v, want one with subject %q", msgs, "Your acme org strata portal")
+	}
+}

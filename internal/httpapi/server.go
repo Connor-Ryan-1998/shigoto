@@ -392,7 +392,7 @@ var errPortalContactConflict = &core.PublicError{
 // createPortalInvite handles POST
 // /api/v1/orgs/{org}/contacts/{id}/portal-invite: it finds or creates a
 // (passwordless) user account for the contact's email, gives it a
-// tenant/client membership tied to this contact, and emails a magic sign-in
+// portal-role membership tied to this contact, and emails a magic sign-in
 // link. Re-inviting the same already-portal-linked contact is idempotent
 // (200, link resent); a conflicting existing membership (a different
 // contact, or any staff role) is a 409.
@@ -409,8 +409,8 @@ func createPortalInvite(w http.ResponseWriter, r *http.Request, d Deps) {
 		writeCoreError(w, err)
 		return
 	}
-	if contact.Kind != "tenant" && contact.Kind != "client" {
-		writeError(w, http.StatusUnprocessableEntity, "contact must be a tenant or client")
+	if !auth.IsPortalRole(auth.Role(contact.Kind)) {
+		writeError(w, http.StatusUnprocessableEntity, "contact must be a tenant, client or strata member")
 		return
 	}
 	if contact.Email == "" {
@@ -511,7 +511,11 @@ func createPortalInvite(w http.ResponseWriter, r *http.Request, d Deps) {
 	}
 	link := strings.TrimRight(d.Cfg.BaseURL, "/") + "/auth/magic?token=" + token
 	org := core.EmailOrg(r.Context(), d.Pool, p.OrgID, r.PathValue("org"))
-	emailed := sendMagicLinkEmail(r.Context(), d, contact.Email, "Your "+org.Name+" client portal", portalInviteContent(org, link))
+	portalName := "client portal"
+	if contact.Kind == core.KindStrataMember {
+		portalName = "strata portal"
+	}
+	emailed := sendMagicLinkEmail(r.Context(), d, contact.Email, "Your "+org.Name+" "+portalName, portalInviteContent(org, link))
 
 	resp := map[string]any{"emailed": emailed}
 	if !emailed {

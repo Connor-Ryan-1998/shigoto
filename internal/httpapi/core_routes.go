@@ -97,6 +97,7 @@ type contactRequest struct {
 	CompanyName         string `json:"company_name,omitempty"`
 	ABN                 string `json:"abn,omitempty"`
 	ProviderCustomerRef string `json:"provider_customer_ref,omitempty"`
+	StrataSchemeID      *int64 `json:"strata_scheme_id,omitempty"`
 }
 
 type contactResponse struct {
@@ -108,20 +109,25 @@ type contactResponse struct {
 	CompanyName         string `json:"company_name,omitempty"`
 	ABN                 string `json:"abn,omitempty"`
 	ProviderCustomerRef string `json:"provider_customer_ref,omitempty"`
+	StrataSchemeID      *int64 `json:"strata_scheme_id,omitempty"`
 }
 
+// contactUpdateRequest is a contact edit. StrataSchemeID is required for a
+// strata member (it moves which scheme they review) and rejected otherwise.
 type contactUpdateRequest struct {
-	Name        string `json:"name"`
-	Email       string `json:"email"`
-	Phone       string `json:"phone"`
-	CompanyName string `json:"company_name"`
-	ABN         string `json:"abn"`
+	Name           string `json:"name"`
+	Email          string `json:"email"`
+	Phone          string `json:"phone"`
+	CompanyName    string `json:"company_name"`
+	ABN            string `json:"abn"`
+	StrataSchemeID *int64 `json:"strata_scheme_id"`
 }
 
 func contactToResponse(c core.Contact) contactResponse {
 	return contactResponse{
 		ID: c.ID, Kind: c.Kind, Name: c.Name, Email: c.Email, Phone: c.Phone,
 		CompanyName: c.CompanyName, ABN: c.ABN, ProviderCustomerRef: c.ProviderCustomerRef,
+		StrataSchemeID: c.StrataSchemeID,
 	}
 }
 
@@ -218,9 +224,9 @@ func createContact(w http.ResponseWriter, r *http.Request, d Deps) {
 		return
 	}
 	switch body.Kind {
-	case "tenant", "client", "supplier":
+	case "tenant", "client", "supplier", core.KindStrataMember:
 	default:
-		writeError(w, http.StatusUnprocessableEntity, "kind must be tenant, client or supplier")
+		writeError(w, http.StatusUnprocessableEntity, "kind must be tenant, client, supplier or strata_member")
 		return
 	}
 
@@ -231,6 +237,7 @@ func createContact(w http.ResponseWriter, r *http.Request, d Deps) {
 		created, err = core.CreateContact(r.Context(), tx, p.OrgID, core.Contact{
 			Kind: body.Kind, Name: body.Name, Email: body.Email, Phone: body.Phone,
 			CompanyName: body.CompanyName, ABN: body.ABN, ProviderCustomerRef: body.ProviderCustomerRef,
+			StrataSchemeID: body.StrataSchemeID,
 		})
 		if err != nil {
 			return err
@@ -275,6 +282,7 @@ func updateContact(w http.ResponseWriter, r *http.Request, d Deps) {
 		var err error
 		updated, err = core.UpdateContact(r.Context(), tx, p.OrgID, id, core.Contact{
 			Name: body.Name, Email: body.Email, Phone: body.Phone, CompanyName: body.CompanyName, ABN: body.ABN,
+			StrataSchemeID: body.StrataSchemeID,
 		})
 		if err != nil {
 			return err
