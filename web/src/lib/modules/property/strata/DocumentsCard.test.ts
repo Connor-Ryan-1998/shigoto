@@ -14,8 +14,8 @@ const doc = (over: Partial<StrataDocument>): StrataDocument => ({
 	page_count: 12, extract_model: 'm', chunks_total: 4, chunks_embedded: 4, ...over
 });
 
-function mount(canWrite = true, s: StrataScheme = scheme) {
-	return render(DocumentsCard, { props: { org: 'acme', scheme: s, canWrite } });
+function mount(canWrite = true, s: StrataScheme = scheme, onchanged = vi.fn()) {
+	return render(DocumentsCard, { props: { org: 'acme', scheme: s, canWrite, onchanged } });
 }
 const rows = () => screen.getAllByRole('row').slice(1);
 
@@ -73,6 +73,26 @@ describe('strata documents card', () => {
 		await vi.advanceTimersByTimeAsync(20000);
 		expect(calls).toBe(3);
 		expect(screen.getByText('Indexed')).toBeTruthy();
+	});
+
+	it('tells the page when indexing finishes', async () => {
+		vi.useFakeTimers();
+		let calls = 0;
+		mockApi({ [`GET ${list}`]: () => (++calls < 2 ? [doc({ status: 'pending' })] : [doc({})]) });
+		const onchanged = vi.fn();
+		mount(true, scheme, onchanged);
+		await vi.waitFor(() => expect(calls).toBe(1));
+		expect(onchanged).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(5000);
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
+	});
+
+	it('tells the page after a delete', async () => {
+		mockApi({ [`GET ${list}`]: [doc({})], [`DELETE ${list}/1`]: null });
+		const onchanged = vi.fn();
+		mount(true, scheme, onchanged);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Delete AGM 2024' }));
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
 	});
 
 	it('does not poll when everything is settled', async () => {

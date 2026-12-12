@@ -30,12 +30,14 @@ import PortalDocumentPage from '../../routes/portal/[org]/documents/[id]/+page.s
 import WelcomeDialog from '../modules/clients/WelcomeDialog.svelte';
 import ChecklistItemDialog from '../modules/clients/ChecklistItemDialog.svelte';
 import StrataDocumentDialog from '../modules/property/strata/StrataDocumentDialog.svelte';
+import NextAgmDialog from '../modules/property/strata/NextAgmDialog.svelte';
 import StrataAssetDialog from '../modules/property/strata/StrataAssetDialog.svelte';
 import StrataWorksDialog from '../modules/property/strata/StrataWorksDialog.svelte';
 import ForecastSettingsDialog from '../modules/property/strata/ForecastSettingsDialog.svelte';
 import LevyOverridesDialog from '../modules/property/strata/LevyOverridesDialog.svelte';
 
 export const components = {
+	NextAgmDialog,
 	StrataAssetDialog,
 	StrataWorksDialog,
 	ForecastSettingsDialog,

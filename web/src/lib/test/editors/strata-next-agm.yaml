@@ -1,0 +1,14 @@
+id: strata-next-agm
+component: NextAgmDialog
+props: {open: true, org: acme, schemeId: 3, current: null}
+callbacks: [onsaved]
+fill: {Next AGM: "2027-03-14"}
+submit: Save
+request: PUT /api/v1/orgs/acme/strata-schemes/3/next-agm
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

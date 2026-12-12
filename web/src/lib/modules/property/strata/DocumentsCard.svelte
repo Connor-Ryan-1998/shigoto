@@ -12,7 +12,9 @@
 	import StrataDocumentDialog from './StrataDocumentDialog.svelte';
 	import { strataDocTypeLabel, type StrataDocument, type StrataScheme } from '../types';
 
-	let { org, scheme, canWrite }: { org: string; scheme: StrataScheme; canWrite: boolean } = $props();
+	// onchanged fires after an upload or delete and when indexing finishes,
+	// so the page can refresh what derives from documents.
+	let { org, scheme, canWrite, onchanged }: { org: string; scheme: StrataScheme; canWrite: boolean; onchanged?: () => void } = $props();
 
 	const POLL_MS = 5000;
 	const base = $derived(`/api/v1/orgs/${org}/strata-schemes/${scheme.id}/documents`);
@@ -52,6 +54,14 @@
 	});
 
 	const indexing = $derived(docs.some((d) => d.status === 'pending' || d.status === 'extracting'));
+	let wasIndexing = false;
+	$effect(() => {
+		const now = indexing;
+		untrack(() => {
+			if (wasIndexing && !now) onchanged?.();
+			wasIndexing = now;
+		});
+	});
 	$effect(() => {
 		if (!indexing) return;
 		const timer = setInterval(() => load(true), POLL_MS);
@@ -64,6 +74,7 @@
 		busyId = doc.id; actionError = '';
 		try {
 			await api(method, path);
+			if (method === 'DELETE') onchanged?.();
 			if (token === seq) await load(true);
 		} catch (e) {
 			if (token === seq) actionError = e instanceof ApiError ? e.message : failure;
@@ -125,5 +136,5 @@
 </section>
 
 {#if canWrite}
-	<StrataDocumentDialog bind:open={uploadOpen} {org} schemeId={scheme.id} onsaved={() => load(true)} />
+	<StrataDocumentDialog bind:open={uploadOpen} {org} schemeId={scheme.id} onsaved={() => { onchanged?.(); load(true); }} />
 {/if}

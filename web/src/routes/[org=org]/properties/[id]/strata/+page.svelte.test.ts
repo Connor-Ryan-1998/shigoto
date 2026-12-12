@@ -12,8 +12,13 @@ const scheme = (held: Partial<Record<'is_chairperson' | 'is_secretary' | 'is_tre
 });
 const prop = (id: number, name: string, strata_scheme: unknown) => ({ id, name, strata_scheme });
 const roleHeadings = () =>
-	screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((t) => t !== 'Documents');
-const docs = (id = 3) => ({ [`GET /api/v1/orgs/acme/strata-schemes/${id}/documents`]: [] });
+	screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((t) => t !== 'Documents' && t !== 'Compliance');
+const docs = (id = 3) => ({
+	[`GET /api/v1/orgs/acme/strata-schemes/${id}/documents`]: [],
+	[`GET /api/v1/orgs/acme/strata-schemes/${id}/compliance`]: { today: '2026-12-12', next_agm: null, lapsed_agm_date: null, reports: [] }
+});
+const cardHeadings = () =>
+	screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((t) => t === 'Documents' || t === 'Compliance');
 
 beforeEach(() => {
 	setPage({ params: { org: 'acme', id: '1' } });
@@ -29,6 +34,20 @@ describe('strata tab', () => {
 		expect(roleHeadings()).toEqual(['Secretary', 'Treasurer']);
 		expect(screen.getAllByText('Duties for this role will appear here.')).toHaveLength(1);
 		expect(screen.getByText('The assistant is not configured.')).toBeTruthy();
+	});
+
+	it('shows compliance above documents for a chairperson or treasurer', async () => {
+		mockApi({ [`GET ${base}/1`]: prop(1, 'Cottage', scheme({ is_treasurer: true })), ...docs() });
+		render(Page);
+		await screen.findByRole('heading', { name: 'Harbour View CTS' });
+		await waitFor(() => expect(cardHeadings()).toEqual(['Compliance', 'Documents']));
+	});
+
+	it('hides compliance from a secretary-only scheme', async () => {
+		mockApi({ [`GET ${base}/1`]: prop(1, 'Cottage', scheme({ is_secretary: true })) });
+		render(Page);
+		await screen.findByRole('heading', { name: 'Harbour View CTS' });
+		expect(cardHeadings()).toEqual([]);
 	});
 
 	it('links the treasurer to the asset register and forecast', async () => {

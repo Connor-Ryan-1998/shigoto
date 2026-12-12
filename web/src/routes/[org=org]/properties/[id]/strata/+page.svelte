@@ -8,6 +8,7 @@
 	import SecretaryCard from '../../../../../lib/modules/property/strata/SecretaryCard.svelte';
 	import TreasurerCard from '../../../../../lib/modules/property/strata/TreasurerCard.svelte';
 	import DocumentsCard from '../../../../../lib/modules/property/strata/DocumentsCard.svelte';
+	import ComplianceCard from '../../../../../lib/modules/property/strata/ComplianceCard.svelte';
 	import type { StrataScheme } from '../../../../../lib/modules/property/types';
 
 	const org = $derived(page.params.org ?? '');
@@ -23,6 +24,8 @@
 	let loaded = $state('');
 	let error = $state('');
 	let seq = 0;
+	// Bumped when documents change so the compliance card reloads.
+	let complianceRefresh = $state(0);
 
 	async function load() {
 		const token = ++seq;
@@ -71,7 +74,10 @@
 						{#if scheme.is_secretary}<SecretaryCard {org} {scheme} />{/if}
 						{#if scheme.is_treasurer}<TreasurerCard {org} {scheme} strataHref={`${details}/strata`} />{/if}
 					</div>
-					{#if scheme.is_chairperson || scheme.is_treasurer}<DocumentsCard {org} {scheme} {canWrite} />{/if}
+					{#if scheme.is_chairperson || scheme.is_treasurer}
+						<ComplianceCard {org} {scheme} {canWrite} refresh={complianceRefresh} />
+						<DocumentsCard {org} {scheme} {canWrite} onchanged={() => complianceRefresh++} />
+					{/if}
 				{/if}
 			</div>
 		{/if}
