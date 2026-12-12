@@ -174,21 +174,25 @@ var StrataPositions = []string{"chairperson", "secretary", "treasurer"}
 // StrataDocTypes and StrataDocStatuses are the values a seed strata
 // document may take (empty means minutes / pending).
 var (
-	StrataDocTypes    = []string{"minutes", "by_laws", "cms", "levy_notice", "budget", "financial_statement", "sinking_fund_forecast", "other"}
+	StrataDocTypes = []string{"minutes", "by_laws", "cms", "levy_notice", "budget", "financial_statement", "sinking_fund_forecast",
+		"insurance_valuation", "pool_safety_certificate", "fire_safety_statement", "fire_evacuation_plan",
+		"asbestos_register", "whs_audit", "lift_inspection", "other"}
 	StrataDocStatuses = []string{"pending", "extracting", "indexed", "failed"}
 )
 
 // SeedStrataDocument is a document of the seed strata scheme Scheme (in
 // the scheme's org): a generated PDF of Pages pages (default 1), with
 // Type (default minutes), Title (default "AGM 2024"), Date (default
-// 2024-09-12) and Status (default pending).
+// 2024-09-12), Status (default pending) and ValidUntil (required for
+// compliance types, YYYY-MM-DD).
 type SeedStrataDocument struct {
-	Scheme string `yaml:"scheme"`
-	Type   string `yaml:"type"`
-	Title  string `yaml:"title"`
-	Date   string `yaml:"date"`
-	Pages  int    `yaml:"pages"`
-	Status string `yaml:"status"`
+	Scheme     string `yaml:"scheme"`
+	Type       string `yaml:"type"`
+	Title      string `yaml:"title"`
+	Date       string `yaml:"date"`
+	Pages      int    `yaml:"pages"`
+	Status     string `yaml:"status"`
+	ValidUntil string `yaml:"valid_until"`
 }
 
 // SeedStrataAsset is a register item of the seed strata scheme Scheme with
@@ -618,6 +622,11 @@ func (f File) Validate() error {
 		}
 		if d.Pages < 0 {
 			seedErr("%s: negative pages %d", where, d.Pages)
+		}
+		if d.ValidUntil != "" {
+			if _, err := time.Parse(time.DateOnly, d.ValidUntil); err != nil {
+				seedErr("%s: valid_until %q is not YYYY-MM-DD", where, d.ValidUntil)
+			}
 		}
 	}
 	for _, name := range sortedKeys(s.StrataAssets) {

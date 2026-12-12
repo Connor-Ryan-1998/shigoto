@@ -69,25 +69,36 @@ func requireStrataOfficer(w http.ResponseWriter, r *http.Request, d module.Deps)
 }
 
 type strataDocumentResponse struct {
-	ID             int64  `json:"id"`
-	DocType        string `json:"doc_type"`
-	Title          string `json:"title"`
-	DocumentDate   string `json:"document_date"`
-	Status         string `json:"status"`
-	Error          string `json:"error"`
-	PageCount      int    `json:"page_count"`
-	ExtractModel   string `json:"extract_model"`
-	ChunksTotal    int    `json:"chunks_total"`
-	ChunksEmbedded int    `json:"chunks_embedded"`
+	ID             int64   `json:"id"`
+	DocType        string  `json:"doc_type"`
+	Title          string  `json:"title"`
+	DocumentDate   string  `json:"document_date"`
+	ValidUntil     *string `json:"valid_until"`
+	Status         string  `json:"status"`
+	Error          string  `json:"error"`
+	PageCount      int     `json:"page_count"`
+	ExtractModel   string  `json:"extract_model"`
+	ChunksTotal    int     `json:"chunks_total"`
+	ChunksEmbedded int     `json:"chunks_embedded"`
 }
 
 func strataDocumentToResponse(doc StrataDocument) strataDocumentResponse {
 	return strataDocumentResponse{
 		ID: doc.ID, DocType: string(doc.DocType), Title: doc.Title,
-		DocumentDate: doc.DocumentDate.Format(time.DateOnly), Status: string(doc.Status), Error: doc.Error,
+		DocumentDate: doc.DocumentDate.Format(time.DateOnly), ValidUntil: dateOnlyPtr(doc.ValidUntil),
+		Status: string(doc.Status), Error: doc.Error,
 		PageCount: doc.PageCount, ExtractModel: doc.ExtractModel,
 		ChunksTotal: doc.ChunksTotal, ChunksEmbedded: doc.ChunksEmbedded,
 	}
+}
+
+// dateOnlyPtr formats t as YYYY-MM-DD, or nil when t is nil.
+func dateOnlyPtr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(time.DateOnly)
+	return &s
 }
 
 func embedModel(d module.Deps) string {
@@ -128,6 +139,13 @@ func strataUploadMeta(r *http.Request) (StrataDocument, error) {
 		return doc, fmt.Errorf("%w: document_date must be YYYY-MM-DD", core.ErrInvalidInput)
 	}
 	doc.DocumentDate = date
+	if raw := q.Get("valid_until"); raw != "" {
+		until, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			return doc, fmt.Errorf("%w: valid_until must be YYYY-MM-DD", core.ErrInvalidInput)
+		}
+		doc.ValidUntil = &until
+	}
 	// Validate title, type and date now, before streaming the upload; the
 	// page count is checked once the file is stored.
 	doc.PageCount = 1

@@ -26,11 +26,51 @@ const (
 	DocFinancialStatement  StrataDocType = "financial_statement"
 	DocSinkingFundForecast StrataDocType = "sinking_fund_forecast"
 	DocOther               StrataDocType = "other"
+
+	DocInsuranceValuation    StrataDocType = "insurance_valuation"
+	DocPoolSafetyCertificate StrataDocType = "pool_safety_certificate"
+	DocFireSafetyStatement   StrataDocType = "fire_safety_statement"
+	DocFireEvacuationPlan    StrataDocType = "fire_evacuation_plan"
+	DocAsbestosRegister      StrataDocType = "asbestos_register"
+	DocWHSAudit              StrataDocType = "whs_audit"
+	DocLiftInspection        StrataDocType = "lift_inspection"
 )
 
 // StrataDocTypes lists every document type, in display order.
 var StrataDocTypes = []StrataDocType{DocMinutes, DocByLaws, DocCMS, DocLevyNotice, DocBudget,
-	DocFinancialStatement, DocSinkingFundForecast, DocOther}
+	DocFinancialStatement, DocSinkingFundForecast, DocInsuranceValuation, DocPoolSafetyCertificate,
+	DocFireSafetyStatement, DocFireEvacuationPlan, DocAsbestosRegister, DocWHSAudit, DocLiftInspection, DocOther}
+
+// ComplianceDocTypes lists the compliance report types, in display order.
+var ComplianceDocTypes = []StrataDocType{DocInsuranceValuation, DocPoolSafetyCertificate,
+	DocFireSafetyStatement, DocFireEvacuationPlan, DocAsbestosRegister, DocWHSAudit, DocLiftInspection,
+	DocSinkingFundForecast}
+
+// validityYears is each compliance type's default validity, in years from
+// the document date. Mirrored by STRATA_VALIDITY_YEARS in
+// web/src/lib/modules/property/types.ts.
+var validityYears = map[StrataDocType]int{
+	DocInsuranceValuation:    5,
+	DocPoolSafetyCertificate: 1,
+	DocFireSafetyStatement:   1,
+	DocFireEvacuationPlan:    1,
+	DocAsbestosRegister:      5,
+	DocWHSAudit:              2,
+	DocLiftInspection:        1,
+	DocSinkingFundForecast:   5,
+}
+
+// ValidityYears returns t's default validity in years and whether t is a
+// compliance type at all.
+func (t StrataDocType) ValidityYears() (int, bool) {
+	n, ok := validityYears[t]
+	return n, ok
+}
+
+func isCompliance(t StrataDocType) bool {
+	_, ok := validityYears[t]
+	return ok
+}
 
 // Valid reports whether t is a known document type.
 func (t StrataDocType) Valid() bool {
@@ -77,25 +117,27 @@ type StrataDocument struct {
 	DocType                     StrataDocType
 	Title                       string
 	DocumentDate                time.Time
-	Status                      StrataDocStatus
-	Error                       string
-	Attempts                    int
-	NextAttemptAt               *time.Time
-	PageCount                   int
-	ExtractModel                string
-	ExtractedAt                 *time.Time
-	CreatedAt                   time.Time
+	// ValidUntil is set exactly when DocType is a compliance type.
+	ValidUntil    *time.Time
+	Status        StrataDocStatus
+	Error         string
+	Attempts      int
+	NextAttemptAt *time.Time
+	PageCount     int
+	ExtractModel  string
+	ExtractedAt   *time.Time
+	CreatedAt     time.Time
 	// ChunksTotal and ChunksEmbedded (chunks embedded with the current
 	// embedding model) are filled by ListStrataDocuments only.
 	ChunksTotal, ChunksEmbedded int
 }
 
-const strataDocumentColumns = `d.id, d.org_id, d.scheme_id, d.file_id, d.doc_type, d.title, d.document_date, d.status,
+const strataDocumentColumns = `d.id, d.org_id, d.scheme_id, d.file_id, d.doc_type, d.title, d.document_date, d.valid_until, d.status,
 	d.error, d.attempts, d.next_attempt_at, d.page_count, d.extract_model, d.extracted_at, d.created_at`
 
 func scanStrataDocument(row pgx.Row, extra ...any) (StrataDocument, error) {
 	var d StrataDocument
-	dest := append([]any{&d.ID, &d.OrgID, &d.SchemeID, &d.FileID, &d.DocType, &d.Title, &d.DocumentDate, &d.Status,
+	dest := append([]any{&d.ID, &d.OrgID, &d.SchemeID, &d.FileID, &d.DocType, &d.Title, &d.DocumentDate, &d.ValidUntil, &d.Status,
 		&d.Error, &d.Attempts, &d.NextAttemptAt, &d.PageCount, &d.ExtractModel, &d.ExtractedAt, &d.CreatedAt}, extra...)
 	err := row.Scan(dest...)
 	return d, err
@@ -112,6 +154,12 @@ func validateStrataDocument(d StrataDocument) (StrataDocument, error) {
 		return d, fmt.Errorf("%w: document_date is required", core.ErrInvalidInput)
 	case !d.DocType.Valid():
 		return d, fmt.Errorf("%w: unknown doc_type %q", core.ErrInvalidInput, d.DocType)
+	case d.ValidUntil == nil && isCompliance(d.DocType):
+		return d, fmt.Errorf("%w: valid_until is required for a %s", core.ErrInvalidInput, d.DocType)
+	case d.ValidUntil != nil && !isCompliance(d.DocType):
+		return d, fmt.Errorf("%w: valid_until is only for compliance reports", core.ErrInvalidInput)
+	case d.ValidUntil != nil && d.ValidUntil.Before(d.DocumentDate):
+		return d, fmt.Errorf("%w: valid_until must not be before document_date", core.ErrInvalidInput)
 	case d.PageCount < 1:
 		return d, fmt.Errorf("%w: the PDF has no pages", core.ErrInvalidInput)
 	case d.PageCount > strataMaxPages:
@@ -130,14 +178,14 @@ func CreateStrataDocument(ctx context.Context, q core.Querier, orgID, schemeID i
 	}
 	created, err := scanStrataDocument(q.QueryRow(ctx, `
 		WITH ins AS (
-			INSERT INTO strata_documents (org_id, scheme_id, file_id, doc_type, title, document_date, page_count)
-			SELECT $1, s.id, f.id, $4, $5, $6, $7
+			INSERT INTO strata_documents (org_id, scheme_id, file_id, doc_type, title, document_date, page_count, valid_until)
+			SELECT $1, s.id, f.id, $4, $5, $6, $7, $8
 			FROM strata_schemes s, files f
 			WHERE s.org_id = $1 AND s.id = $2 AND f.org_id = $1 AND f.id = $3
 			RETURNING *
 		)
 		SELECT `+strataDocumentColumns+` FROM ins d`,
-		orgID, schemeID, d.FileID, d.DocType, d.Title, d.DocumentDate, d.PageCount))
+		orgID, schemeID, d.FileID, d.DocType, d.Title, d.DocumentDate, d.PageCount, d.ValidUntil))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StrataDocument{}, core.ErrNotFound
 	}

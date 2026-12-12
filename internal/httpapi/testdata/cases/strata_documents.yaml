@@ -37,6 +37,7 @@ cases:
           extract_model: ""
           chunks_total: 0
           chunks_embedded: 0
+          valid_until: null
         - id: "{d_budget}"
           doc_type: budget
           status: failed

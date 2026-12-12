@@ -549,6 +549,11 @@ func DocDate(d time.Time) StrataDocumentOption {
 	return func(c *strataDocConfig) { c.doc.DocumentDate = d }
 }
 
+// DocValidUntil sets the date a compliance report is valid until.
+func DocValidUntil(d time.Time) StrataDocumentOption {
+	return func(c *strataDocConfig) { c.doc.ValidUntil = &d }
+}
+
 // DocPDF sets the document's PDF bytes (default PDFPages(1)).
 func DocPDF(pdf []byte) StrataDocumentOption { return func(c *strataDocConfig) { c.pdf = pdf } }
 

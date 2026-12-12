@@ -53,16 +53,20 @@ func TestUploadStrataDocument(t *testing.T) {
 		t.Fatalf("status = %d, body %s", resp.Code, resp.Body)
 	}
 	var got struct {
-		ID           int64  `json:"id"`
-		DocType      string `json:"doc_type"`
-		Title        string `json:"title"`
-		DocumentDate string `json:"document_date"`
-		Status       string `json:"status"`
-		PageCount    int    `json:"page_count"`
+		ID           int64   `json:"id"`
+		DocType      string  `json:"doc_type"`
+		Title        string  `json:"title"`
+		DocumentDate string  `json:"document_date"`
+		Status       string  `json:"status"`
+		PageCount    int     `json:"page_count"`
+		ValidUntil   *string `json:"valid_until"`
 	}
 	resp.JSON(&got)
-	if got.DocType != "minutes" || got.Title != "AGM 2024" || got.DocumentDate != "2024-09-12" || got.Status != "pending" || got.PageCount != 3 {
+	if got.DocType != "minutes" || got.Title != "AGM 2024" || got.DocumentDate != "2024-09-12" || got.Status != "pending" || got.PageCount != 3 || got.ValidUntil != nil {
 		t.Fatalf("created = %+v", got)
+	}
+	if !strings.Contains(string(resp.Body), `"valid_until":null`) {
+		t.Fatalf("minutes response lacks valid_until null: %s", resp.Body)
 	}
 	if n := w.e.Count("audit_log", "entity = 'strata_document' AND entity_id = $1 AND action = 'create'", got.ID); n != 1 {
 		t.Fatalf("audit rows = %d, want 1", n)
@@ -81,6 +85,23 @@ func TestUploadStrataDocument(t *testing.T) {
 	}
 }
 
+func TestUploadStrataComplianceDocument(t *testing.T) {
+	w := newStrataUploadWorld(t)
+	resp := w.owner.Upload(uploadPath(w.scheme.ID,
+		"doc_type=pool_safety_certificate&title=Pool&document_date=2026-02-01&valid_until=2027-02-01"), "pool.pdf", testkit.PDFPages(1))
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body %s", resp.Code, resp.Body)
+	}
+	var got struct {
+		DocType    string `json:"doc_type"`
+		ValidUntil string `json:"valid_until"`
+	}
+	resp.JSON(&got)
+	if got.DocType != "pool_safety_certificate" || got.ValidUntil != "2027-02-01" {
+		t.Fatalf("created = %+v", got)
+	}
+}
+
 func TestUploadStrataDocumentRejectsBadInput(t *testing.T) {
 	w := newStrataUploadWorld(t)
 	for _, tc := range []struct {
@@ -94,6 +115,10 @@ func TestUploadStrataDocumentRejectsBadInput(t *testing.T) {
 		{"missing date", "doc_type=minutes&title=x", testkit.PDFPages(1), "document_date"},
 		{"bad date", "doc_type=minutes&title=x&document_date=12/09/2024", testkit.PDFPages(1), "document_date"},
 		{"blank title", "doc_type=minutes&title=%20&document_date=2024-09-12", testkit.PDFPages(1), "title"},
+		{"compliance without valid_until", "doc_type=pool_safety_certificate&title=x&document_date=2026-02-01", testkit.PDFPages(1), "valid_until"},
+		{"valid_until before date", "doc_type=pool_safety_certificate&title=x&document_date=2026-02-01&valid_until=2026-01-31", testkit.PDFPages(1), "valid_until"},
+		{"valid_until on non-compliance", "doc_type=minutes&title=x&document_date=2024-09-12&valid_until=2027-01-01", testkit.PDFPages(1), "valid_until"},
+		{"bad valid_until", "doc_type=pool_safety_certificate&title=x&document_date=2026-02-01&valid_until=01/02/2027", testkit.PDFPages(1), "valid_until"},
 		{"too many pages", validMeta, testkit.PDFPages(301), "PDF has more than 300 pages"},
 		{"encrypted", validMeta, testkit.EncryptedPDF(t, testkit.PDFPages(1)), "password"},
 		{"damaged", validMeta, append([]byte("%PDF-1.4\n"), []byte("garbage")...), "could not be read"},

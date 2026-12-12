@@ -159,6 +159,9 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 		if d.Date != "" {
 			opts = append(opts, testkit.DocDate(testkit.Date(d.Date)))
 		}
+		if d.ValidUntil != "" {
+			opts = append(opts, testkit.DocValidUntil(testkit.Date(d.ValidUntil)))
+		}
 		org := orgs[s.StrataSchemes[d.Scheme].Org]
 		doc := e.StrataDocument(store, org, ids[d.Scheme], opts...)
 		if d.Status != "" {
