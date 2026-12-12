@@ -121,7 +121,8 @@ type SeedQuote struct {
 }
 
 // SeedUser is a member of Org with Role. Contact (a seed contact name in
-// the same org) is required for tenant and client, and rejected otherwise.
+// the same org) is required for the portal roles (tenant, client,
+// strata_member), and rejected otherwise.
 type SeedUser struct {
 	Org     string `yaml:"org"`
 	Role    string `yaml:"role"`
@@ -129,11 +130,14 @@ type SeedUser struct {
 }
 
 // SeedContact is a contact in Org. Empty fields take testkit defaults.
+// StrataScheme (a seed strata scheme in the same org) is required for kind
+// strata_member and rejected otherwise.
 type SeedContact struct {
-	Org   string `yaml:"org"`
-	Kind  string `yaml:"kind"`
-	Name  string `yaml:"name"`
-	Email string `yaml:"email"`
+	Org          string `yaml:"org"`
+	Kind         string `yaml:"kind"`
+	Name         string `yaml:"name"`
+	Email        string `yaml:"email"`
+	StrataScheme string `yaml:"strata_scheme"`
 }
 
 // SeedInvoice is an invoice in Org to the seed contact Contact. Status is
@@ -348,7 +352,10 @@ type Expect struct {
 
 var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 
-var roles = []string{"owner", "staff", "bookkeeper", "tenant", "client"}
+var roles = []string{"owner", "staff", "bookkeeper", "tenant", "client", "strata_member"}
+
+// portalRoles are the roles whose seed users need a contact.
+var portalRoles = []string{"tenant", "client", "strata_member"}
 
 var inviteRoles = []string{"owner", "staff", "bookkeeper"}
 
@@ -495,14 +502,28 @@ func (f File) Validate() error {
 			seedErr("%s: unknown role %q (known: %s)", where, u.Role, strings.Join(roles, ", "))
 			continue
 		}
-		if u.Role == "tenant" || u.Role == "client" {
+		if slices.Contains(portalRoles, u.Role) {
 			checkContact(where, "contact", u.Contact, u.Org)
 		} else if u.Contact != "" {
-			seedErr("%s: contact is only for tenant and client users, not %s", where, u.Role)
+			seedErr("%s: contact is only for portal users, not %s", where, u.Role)
 		}
 	}
 	for _, name := range sortedKeys(s.Contacts) {
-		checkOrg("contacts."+name, s.Contacts[name].Org)
+		c := s.Contacts[name]
+		where := "contacts." + name
+		checkOrg(where, c.Org)
+		switch {
+		case c.Kind == "strata_member" && c.StrataScheme == "":
+			seedErr("%s: strata_scheme is required for a strata_member", where)
+		case c.Kind != "strata_member" && c.StrataScheme != "":
+			seedErr("%s: strata_scheme is only for strata_member contacts", where)
+		case c.StrataScheme != "":
+			if sc, ok := s.StrataSchemes[c.StrataScheme]; !ok {
+				seedErr("%s: strata_scheme: unknown strata scheme %q", where, c.StrataScheme)
+			} else if sc.Org != c.Org {
+				seedErr("%s: strata_scheme: scheme %q is in org %q, not %q", where, c.StrataScheme, sc.Org, c.Org)
+			}
+		}
 	}
 	for _, name := range sortedKeys(s.Invoices) {
 		inv := s.Invoices[name]

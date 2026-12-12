@@ -30,7 +30,7 @@ func Date(s string) time.Time {
 // ContactOption customises Env.Contact.
 type ContactOption func(*core.Contact)
 
-// Kind sets the contact kind (client, tenant or supplier).
+// Kind sets the contact kind (client, tenant, supplier or strata_member).
 func Kind(k string) ContactOption { return func(c *core.Contact) { c.Kind = k } }
 
 // Name sets the contact name.
@@ -38,6 +38,9 @@ func Name(n string) ContactOption { return func(c *core.Contact) { c.Name = n } 
 
 // Email sets the contact email.
 func Email(e string) ContactOption { return func(c *core.Contact) { c.Email = e } }
+
+// Scheme links a strata member contact to strata scheme id.
+func Scheme(id int64) ContactOption { return func(c *core.Contact) { c.StrataSchemeID = &id } }
 
 // Contact creates a contact in org. Defaults: a client named "Test Contact".
 func (e *Env) Contact(org core.Org, opts ...ContactOption) core.Contact {

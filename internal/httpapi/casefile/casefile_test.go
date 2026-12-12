@@ -217,6 +217,17 @@ func TestValidateRejectsBadSeedAndCases(t *testing.T) {
 		{"unknown strata position", func(f *File) {
 			f.Seed.StrataSchemes = map[string]SeedStrataScheme{"s": {Org: "acme", Name: "S", Positions: []string{"president"}}}
 		}, []string{"strata_schemes.s", "president"}},
+		{"strata member contact without scheme", func(f *File) {
+			f.Seed.Contacts["c_member"] = SeedContact{Org: "acme", Kind: "strata_member"}
+		}, []string{"contacts.c_member", "strata_scheme is required"}},
+		{"strata member contact with another org's scheme", func(f *File) {
+			f.Seed.StrataSchemes = map[string]SeedStrataScheme{"s": {Org: "other", Name: "S"}}
+			f.Seed.Contacts["c_member"] = SeedContact{Org: "acme", Kind: "strata_member", StrataScheme: "s"}
+		}, []string{"contacts.c_member", "s", "other"}},
+		{"strata scheme on a client contact", func(f *File) {
+			f.Seed.StrataSchemes = map[string]SeedStrataScheme{"s": {Org: "other", Name: "S"}}
+			f.Seed.Contacts["c_other"] = SeedContact{Org: "other", Kind: "client", StrataScheme: "s"}
+		}, []string{"contacts.c_other", "strata_scheme is only for strata_member"}},
 		{"unknown strata document scheme", func(f *File) {
 			f.Seed.StrataDocuments = map[string]SeedStrataDocument{"d": {Scheme: "ghost"}}
 		}, []string{"strata_documents.d", "ghost"}},

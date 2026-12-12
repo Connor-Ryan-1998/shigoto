@@ -102,9 +102,23 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 			}
 		}
 	}
+	// Schemes come before contacts: a strata member contact names one.
+	for _, name := range sortedKeys(s.StrataSchemes) {
+		sc := s.StrataSchemes[name]
+		opts := []testkit.StrataSchemeOption{testkit.CTSNumber(sc.CTS)}
+		if sc.Name != "" {
+			opts = append(opts, testkit.SchemeName(sc.Name))
+		}
+		opts = append(opts, testkit.Positions(slices.Contains(sc.Positions, "chairperson"),
+			slices.Contains(sc.Positions, "secretary"), slices.Contains(sc.Positions, "treasurer")))
+		ids[name] = e.StrataScheme(orgs[sc.Org], opts...).ID
+	}
 	for _, name := range sortedKeys(s.Contacts) {
 		c := s.Contacts[name]
 		var opts []testkit.ContactOption
+		if c.StrataScheme != "" {
+			opts = append(opts, testkit.Scheme(ids[c.StrataScheme]))
+		}
 		if c.Kind != "" {
 			opts = append(opts, testkit.Kind(c.Kind))
 		}
@@ -121,23 +135,13 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 		u := s.Users[name]
 		email := name + "@example.com"
 		role := auth.Role(u.Role)
-		if role == auth.Tenant || role == auth.Client {
+		if role == auth.Tenant || role == auth.Client || role == "strata_member" {
 			users[name] = e.PortalUser(email, orgs[u.Org], role, ids[u.Contact])
 		} else {
 			users[name] = e.User(email)
 			e.Member(users[name], orgs[u.Org], role)
 		}
 		ids[name] = users[name].ID
-	}
-	for _, name := range sortedKeys(s.StrataSchemes) {
-		sc := s.StrataSchemes[name]
-		opts := []testkit.StrataSchemeOption{testkit.CTSNumber(sc.CTS)}
-		if sc.Name != "" {
-			opts = append(opts, testkit.SchemeName(sc.Name))
-		}
-		opts = append(opts, testkit.Positions(slices.Contains(sc.Positions, "chairperson"),
-			slices.Contains(sc.Positions, "secretary"), slices.Contains(sc.Positions, "treasurer")))
-		ids[name] = e.StrataScheme(orgs[sc.Org], opts...).ID
 	}
 	// Seeded documents live in a store the handler shares.
 	store := storage.NewDisk(t.TempDir())
