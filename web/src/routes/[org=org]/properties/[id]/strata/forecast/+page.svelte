@@ -4,13 +4,10 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, ApiError } from '../../../../../../lib/api';
-	import { date, money, percent } from '../../../../../../lib/format';
 	import { session } from '../../../../../../lib/session.svelte';
 	import Button from '../../../../../../lib/components/Button.svelte';
 	import LoadState from '../../../../../../lib/components/LoadState.svelte';
-	import CompliancePanel from '../../../../../../lib/modules/property/strata/CompliancePanel.svelte';
-	import ForecastChart from '../../../../../../lib/modules/property/strata/ForecastChart.svelte';
-	import ForecastTables from '../../../../../../lib/modules/property/strata/ForecastTables.svelte';
+	import ForecastView from '../../../../../../lib/modules/property/strata/ForecastView.svelte';
 	import ForecastSettingsDialog from '../../../../../../lib/modules/property/strata/ForecastSettingsDialog.svelte';
 	import LevyOverridesDialog from '../../../../../../lib/modules/property/strata/LevyOverridesDialog.svelte';
 	import type { ForecastResponse } from '../../../../../../lib/modules/property/strata/sinkingFund';
@@ -71,7 +68,6 @@
 	const settings = $derived(response?.settings ?? null);
 	const assets = $derived(response?.assets ?? []);
 	const forecast = $derived(response?.forecast ?? null);
-	const lowest = $derived(forecast?.years.reduce((lo, y) => (y.closing < lo.closing ? y : lo), forecast.years[0]) ?? null);
 </script>
 
 {#if !canRead}
@@ -108,37 +104,7 @@
 		{:else}
 			<div class="grid gap-6">
 				{#if notice}<p role="status" class="alert alert-success alert-soft">{notice}</p>{/if}
-				<CompliancePanel compliance={forecast.compliance} years={forecast.years} floor={settings.floor} />
-
-				<section aria-label="Forecast summary" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					<div class="card card-border bg-base-100 p-4">
-						<p class="text-sm text-base-content/70">Opening balance</p>
-						<p class="text-xl font-semibold tabular-nums">{money(settings.opening_balance)}</p>
-						<p class="text-xs text-base-content/60">as at {date(settings.opening_as_at)}</p>
-					</div>
-					<div class="card card-border bg-base-100 p-4">
-						<p class="text-sm text-base-content/70">Suggested year-1 levy</p>
-						<p class="text-xl font-semibold tabular-nums">{money(settings.levy_method === 'smooth' ? forecast.smooth_base : forecast.years[0].levy)}</p>
-						<p class="text-xs text-base-content/60">{settings.levy_method === 'smooth' ? 'Smooth, inflation-linked' : 'Per-item accrual'}</p>
-					</div>
-					<div class="card card-border bg-base-100 p-4">
-						<p class="text-sm text-base-content/70">Lowest closing balance</p>
-						<p class={['text-xl font-semibold tabular-nums', lowest?.below_floor && 'text-error']}>{money(lowest?.closing ?? 0)}</p>
-						<p class="text-xs text-base-content/60">{lowest?.label}</p>
-					</div>
-					<div class="card card-border bg-base-100 p-4">
-						<p class="text-sm text-base-content/70">Assumptions</p>
-						<p class="text-sm">Inflation {percent(settings.inflation_bp)} · Interest {percent(settings.interest_bp)} · Tax {percent(settings.tax_bp)}</p>
-						<p class="text-xs text-base-content/60">{settings.horizon_years} years · minimum {money(settings.floor)}</p>
-					</div>
-				</section>
-
-				<section aria-labelledby="fc-chart" class="card card-border bg-base-100 p-4">
-					<h3 id="fc-chart" class="mb-2 text-lg font-semibold">Cash flow chart</h3>
-					<ForecastChart years={forecast.years} />
-				</section>
-
-				<ForecastTables response={{ settings, forecast, assets }} />
+				<ForecastView {settings} {forecast} {assets} />
 			</div>
 		{/if}
 	</LoadState>

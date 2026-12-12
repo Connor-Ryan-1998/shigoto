@@ -123,6 +123,13 @@ export type ComplianceReport = {
 	status: ComplianceStatus;
 };
 
+// How each compliance status reads and is toned.
+export const COMPLIANCE_STATUS: Record<ComplianceStatus, { label: string; tone: 'danger' | 'warning' | 'success' }> = {
+	expired: { label: 'Expired', tone: 'danger' },
+	before_agm: { label: 'Before AGM', tone: 'warning' },
+	current: { label: 'Current', tone: 'success' }
+};
+
 // A scheme's compliance summary (GET /strata-schemes/{id}/compliance).
 export type StrataCompliance = {
 	today: string;

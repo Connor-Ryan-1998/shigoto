@@ -5,12 +5,11 @@
 	import { untrack } from 'svelte';
 	import { api, ApiError } from '../../../api';
 	import Button from '../../../components/Button.svelte';
-	import DataTable from '../../../components/DataTable.svelte';
 	import DateText from '../../../components/DateText.svelte';
 	import LoadState from '../../../components/LoadState.svelte';
-	import StatusBadge from '../../../components/StatusBadge.svelte';
+	import ComplianceReports from './ComplianceReports.svelte';
 	import NextAgmDialog from './NextAgmDialog.svelte';
-	import { strataDocTypeLabel, type ComplianceReport, type ComplianceStatus, type StrataCompliance, type StrataScheme } from '../types';
+	import type { StrataCompliance, StrataScheme } from '../types';
 
 	let { org, scheme, canWrite, refresh = 0 }: { org: string; scheme: StrataScheme; canWrite: boolean; refresh?: number } = $props();
 
@@ -67,35 +66,8 @@
 		load(true);
 	}
 
-	const STATUS: Record<ComplianceStatus, { label: string; tone: 'danger' | 'warning' | 'success' }> = {
-		expired: { label: 'Expired', tone: 'danger' },
-		before_agm: { label: 'Before AGM', tone: 'warning' },
-		current: { label: 'Current', tone: 'success' }
-	};
 	const reports = $derived(data?.reports ?? []);
-	const counts = $derived(
-		(['expired', 'before_agm', 'current'] as const)
-			.map((s) => ({ s, n: reports.filter((r) => r.status === s).length }))
-			.filter((c) => c.n > 0)
-	);
-	const countLabel = (s: ComplianceStatus, n: number) =>
-		s === 'expired' ? `${n} expired` : s === 'before_agm' ? `${n} before AGM` : `${n} current`;
-
-	const columns = [
-		{ key: 'report', label: 'Report', cell: reportCell },
-		{ key: 'dated', label: 'Dated', cell: datedCell },
-		{ key: 'valid', label: 'Valid until', cell: validCell },
-		{ key: 'status', label: 'Status', cell: statusCell }
-	];
 </script>
-
-{#snippet reportCell(r: ComplianceReport)}
-	<a class="link" href={`${schemeBase}/documents/${r.document_id}/file`} data-sveltekit-reload>{strataDocTypeLabel(r.doc_type)}</a>
-	<p class="text-sm text-base-content/70">{r.title}</p>
-{/snippet}
-{#snippet datedCell(r: ComplianceReport)}<DateText iso={r.document_date} />{/snippet}
-{#snippet validCell(r: ComplianceReport)}<DateText iso={r.valid_until} />{/snippet}
-{#snippet statusCell(r: ComplianceReport)}<StatusBadge status={STATUS[r.status].label} tone={STATUS[r.status].tone} />{/snippet}
 
 <section class="card card-border bg-base-100 p-4" aria-labelledby={headingId}>
 	<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -134,12 +106,7 @@
 		emptyTitle="No compliance reports yet"
 		emptyDescription="Upload an insurance valuation, pool safety certificate, fire safety or other report from the Documents card."
 		onretry={() => load()}>
-		{#if counts.length}
-			<div class="mb-2 flex flex-wrap gap-2">
-				{#each counts as c (c.s)}<StatusBadge status={countLabel(c.s, c.n)} tone={STATUS[c.s].tone} />{/each}
-			</div>
-		{/if}
-		<DataTable caption="Strata compliance reports" {columns} rows={reports} rowKey={(r) => r.doc_type} />
+		<ComplianceReports {reports} fileUrl={(id) => `${schemeBase}/documents/${id}/file`} />
 	</LoadState>
 </section>
 
