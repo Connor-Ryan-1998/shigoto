@@ -66,15 +66,17 @@ type roleProfile struct {
 
 var roleProfiles = map[StrataRole]roleProfile{
 	RoleChairperson: {
-		DocTypes: []StrataDocType{DocMinutes, DocByLaws, DocCMS, DocOther},
-		Tools:    []string{"search_documents", "list_documents", "read_pages", "find_motions"},
+		DocTypes: []StrataDocType{DocMinutes, DocByLaws, DocCMS, DocOther, DocInsuranceValuation, DocPoolSafetyCertificate,
+			DocFireSafetyStatement, DocFireEvacuationPlan, DocAsbestosRegister, DocWHSAudit, DocLiftInspection},
+		Tools: []string{"search_documents", "list_documents", "read_pages", "find_motions"},
 		Focus: `You assist the chairperson. Focus on committee and general meeting decisions, the history of motions, ` +
 			`and what the by-laws and community management statement (CMS) say. When asked to draft a notice or ruling, ` +
 			`ground every requirement in the by-law or CMS clause you cite.`,
 	},
 	RoleTreasurer: {
-		DocTypes: []StrataDocType{DocLevyNotice, DocBudget, DocFinancialStatement, DocSinkingFundForecast, DocMinutes},
-		Tools:    []string{"search_documents", "list_documents", "read_pages", "get_figures"},
+		DocTypes: []StrataDocType{DocLevyNotice, DocBudget, DocFinancialStatement, DocSinkingFundForecast, DocMinutes,
+			DocInsuranceValuation},
+		Tools: []string{"search_documents", "list_documents", "read_pages", "get_figures"},
 		Focus: `You assist the treasurer. Focus on levies, budgets against actuals, administrative and sinking fund balances, ` +
 			`and arrears. Prefer get_figures for amounts. When you calculate, show each step using the cited figures.`,
 	},
