@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"shigoto/internal/core"
 	"shigoto/internal/property"
 	"shigoto/internal/storage"
 	"shigoto/internal/testkit"
@@ -297,5 +298,25 @@ func TestPopulateResetsStrataAssets(t *testing.T) {
 	}
 	if got := count(t, e.Pool, `SELECT count(*) FROM strata_assets WHERE org_id=$1`, result.Orgs[0].ID); got < 8 {
 		t.Errorf("repopulated sandbox has %d assets, want at least 8", got)
+	}
+}
+
+// A strata member a staff user added to a sandbox scheme must not block
+// rerunning populate-sbx: the contact goes before its scheme.
+func TestPopulateResetsStrataMembers(t *testing.T) {
+	e := testkit.New(t)
+	populateTest(t, e.Pool)
+	var orgID, schemeID int64
+	if err := e.Pool.QueryRow(e.Ctx, `SELECT org_id, id FROM strata_schemes WHERE org_id IN (SELECT org_id FROM sandbox_orgs) ORDER BY id LIMIT 1`).Scan(&orgID, &schemeID); err != nil {
+		t.Fatalf("sandbox scheme: %v", err)
+	}
+	if _, err := core.CreateContact(e.Ctx, e.Pool, orgID, core.Contact{Kind: core.KindStrataMember, Name: "Lot 4", StrataSchemeID: &schemeID}); err != nil {
+		t.Fatal(err)
+	}
+
+	populateTest(t, e.Pool)
+
+	if got := count(t, e.Pool, `SELECT count(*) FROM contacts WHERE kind = 'strata_member'`); got != 0 {
+		t.Errorf("strata member contacts after repopulating = %d, want 0", got)
 	}
 }

@@ -628,3 +628,29 @@ func TestPortalInviteStrataMember(t *testing.T) {
 		t.Errorf("messages = %+v, want one with subject %q", msgs, "Your acme org strata portal")
 	}
 }
+
+// Re-inviting an already-linked client keeps their client role and
+// contact: the invite copies the contact's kind, never strata_member.
+func TestPortalReinviteKeepsClientRole(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	owner := e.User("owner@example.com", testkit.WithPassword("correct-password"))
+	e.Member(owner, org, auth.Owner)
+	client := e.Contact(org, testkit.Kind("client"), testkit.Name("Client"), testkit.Email("client@example.com"))
+	s := e.Login(owner, e.Handler())
+	path := "/api/v1/orgs/acme/contacts/" + strconv.FormatInt(client.ID, 10) + "/portal-invite"
+	for i := 0; i < 2; i++ {
+		if rr := s.Do(http.MethodPost, path, nil); rr.Code != http.StatusOK {
+			t.Fatalf("invite %d status = %d, body %s", i+1, rr.Code, rr.Body)
+		}
+	}
+	var role string
+	var contactID int64
+	if err := e.Pool.QueryRow(e.Ctx, `SELECT m.role, m.contact_id FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE u.email = 'client@example.com' AND m.org_id = $1`, org.ID).Scan(&role, &contactID); err != nil {
+		t.Fatal(err)
+	}
+	if role != "client" || contactID != client.ID {
+		t.Errorf("membership = %s/%d, want client/%d", role, contactID, client.ID)
+	}
+}

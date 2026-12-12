@@ -113,9 +113,11 @@ cases:
     request: {method: GET, path: "/api/v1/portal/acme/strata/documents/{d_levy}/file"}
     expect:
       status: 200
+      # Never cached: access follows the member's contact on every request.
       headers:
         Content-Type: application/pdf
         X-Content-Type-Options: nosniff
+        Cache-Control: no-store
 
   - name: another scheme's document is not found
     as: member
@@ -125,7 +127,10 @@ cases:
   - name: member sees their scheme's register
     as: member
     request: {method: GET, path: /api/v1/portal/acme/strata/assets}
-    expect: {status: 200, body: [{id: "{a_roof}", description: Roof tiles}]}
+    expect:
+      status: 200
+      headers: {Cache-Control: no-store}
+      body: [{id: "{a_roof}", description: Roof tiles}]
 
   - name: member sees their scheme's forecast
     as: member

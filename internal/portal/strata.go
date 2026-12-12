@@ -27,6 +27,10 @@ func registerStrataRoutes(mux *http.ServeMux, d module.Deps) {
 	}
 	handle := func(pattern string, fn func(http.ResponseWriter, *http.Request, module.Deps, property.StrataScheme)) {
 		mux.Handle(pattern, d.Auth.RequirePortal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Never cached: access follows the member's contact on every
+			// request, so a moved or removed member must not reopen a
+			// stored copy.
+			w.Header().Set("Cache-Control", "no-store")
 			p := auth.From(r.Context())
 			if p.Role != auth.StrataMember || p.ContactID == nil {
 				module.WriteError(w, http.StatusNotFound, "not found")
