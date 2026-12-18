@@ -114,6 +114,13 @@ func populateTransaction(ctx context.Context, tx pgx.Tx, store storage.Store, to
 	if err != nil {
 		return Result{}, fmt.Errorf("populate sandbox media (no changes committed): %w", err)
 	}
+	receipt, err := seedReceipts(ctx, tx, store, result.Orgs[0])
+	if receipt != nil {
+		media = append(media, receipt)
+	}
+	if err != nil {
+		return Result{}, fmt.Errorf("populate sandbox receipts (no changes committed): %w", err)
+	}
 	for _, staged := range media {
 		if err := staged.Commit(ctx); err != nil {
 			return Result{}, fmt.Errorf("storing sandbox media (no changes committed): %w", err)

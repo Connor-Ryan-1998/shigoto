@@ -60,3 +60,25 @@ func seedMaintenanceMedia(ctx context.Context, tx pgx.Tx, store storage.Store, o
 	}
 	return stages, nil
 }
+
+// seedReceipts attaches a demo receipt image to every other expense in the
+// main org, so the expenses list's "missing receipt" filter and the
+// checklist show both states. The caller must abort the returned stage on
+// error, as with seedMaintenanceMedia.
+func seedReceipts(ctx context.Context, tx pgx.Tx, store storage.Store, org core.Org) (*core.Staged, error) {
+	data, err := demoMedia.ReadFile("media/demo-tap.png")
+	if err != nil {
+		return nil, err
+	}
+	staged, err := core.StageFile(ctx, store, org.ID, "receipt-demo.png", bytes.NewReader(data), core.MediaPolicy(1<<20))
+	if err != nil {
+		return nil, err
+	}
+	file, err := staged.Save(ctx, tx)
+	if err != nil {
+		return staged, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE expenses SET receipt_file_id=$1 WHERE org_id=$2 AND id IN (
+		SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM expenses WHERE org_id=$2) e WHERE n % 2 = 0)`, file.ID, org.ID)
+	return staged, err
+}

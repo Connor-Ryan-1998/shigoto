@@ -434,6 +434,29 @@ has forecast settings with the current year's levy adopted, so the Treasurer
 card's Asset register and Sinking fund forecast pages open with data. No model
 is needed. Rerunning `populate-sbx` replaces the register, works and forecast.
 
+#### Tax time in the sandbox
+
+Open **Reports** in `sbx-property` on the current financial year: every check
+on the pre-lodgement checklist fails on a record seeded for it. Alongside the
+general data (unmatched bank lines, draft and overdue rent), the sandbox adds:
+
+- **Harbour Flat**: the rent run stopped three weeks ago, so its due periods
+  show as never invoiced.
+- **Bayside Unit**: a fixed term that rolled over to periodic, with no rent
+  received this year.
+- **Locksmith**: a custom category with no Item 21 label. Map it under
+  **Item 21 labels** and the checklist re-runs.
+- **Aircon install** (River Cottage): a capital Equipment expense linked to a
+  depreciation item. Re-splitting it in the expense's **Edit** dialog warns
+  about the link.
+- **Loan establishment fee** (River Cottage): borrowing costs over $100.
+- **Hot water system** (Garden Terrace): depreciation entered for last year only.
+
+Every other expense has a demo receipt, so the expenses list's missing-receipt
+filter shows both states. "Maintenance and software — batch 01" is matched to a bank
+line, so its Edit dialog keeps the total fixed. Records are dated inside the
+current financial year even when you populate early in July.
+
 ## Money and GST rounding
 
 All money is represented in cents as `int64`. GST is calculated per invoice or expense line and rounded half away from zero to the cent. The rounding rule for n/d is: for n≥0, use (2n+d)/(2d); for n<0, negate, compute, and negate the result. This ensures that 0.5 cents rounds away from zero in both directions.

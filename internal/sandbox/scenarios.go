@@ -78,6 +78,11 @@ func seedScenarios(ctx context.Context, tx pgx.Tx, today time.Time, location *ti
 		if err := seedReconciliation(ctx, tx, org.ID, today, properties, projectID); err != nil {
 			return fmt.Errorf("reconciliation scenarios: %w", err)
 		}
+		if i == 0 {
+			if err := seedTaxTime(ctx, tx, org.ID, today, properties); err != nil {
+				return fmt.Errorf("tax time scenarios: %w", err)
+			}
+		}
 	}
 	return nil
 }
