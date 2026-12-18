@@ -56,4 +56,24 @@ describe('Expense details', () => {
 		page.params.org = 'unknown'; flushSync();
 		expect(screen.queryByRole('link', { name: 'Download receipt' })).toBeNull();
 	});
+	it('lets a recon writer edit the expense, keeping a matched total, and shows server warnings', async () => {
+		session.setMe({ user: { id: 1, email: 'owner@example.com', name: 'Owner' }, orgs: [{ slug: 'acme', name: 'acme', role: 'owner', perms: ['reports_read', 'invoices_read', 'recon_write'] }] });
+		session.setOrg('acme');
+		const saved = { ...expense, description: 'Office supplies (fixed)', warnings: ['residential property expenses are input-taxed; GST credit not claimed'] };
+		apiMock.mockImplementation((m: string, p: string, body?: unknown) => m === 'PATCH' ? Promise.resolve(saved) : route(m, p));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit expense' }));
+		const amount = await screen.findByLabelText('Amount ($)');
+		await fireEvent.input(amount, { target: { value: '120' } });
+		expect(await screen.findByText(/but the bank line is \$110\.00/)).toBeTruthy();
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.input(amount, { target: { value: '110' } });
+		await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'Office supplies (fixed)' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByRole('heading', { name: 'Office supplies (fixed)' });
+		expect(screen.getByText('residential property expenses are input-taxed; GST credit not claimed')).toBeTruthy();
+		const call = apiMock.mock.calls.find(([m]) => m === 'PATCH')!;
+		expect(call[1]).toBe('/api/v1/orgs/acme/expenses/7');
+		expect(call[2]).toEqual({ spent_on: '2026-11-01', description: 'Office supplies (fixed)', supplier_contact_id: 4, receipt_file_id: 9, lines: [{ category_id: 2, amount: 11000, gst_code: 'GST', property_id: 3 }] });
+	});
 });

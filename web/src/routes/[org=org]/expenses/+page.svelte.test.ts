@@ -228,4 +228,15 @@ describe('Expenses', () => {
 		const select = (await screen.findByLabelText('Property')) as HTMLSelectElement;
 		expect(select.value).toBe('3');
 	});
+	it('applies checklist filters from the URL and clears them', async () => {
+		setPage({ params: { org: 'acme' }, url: '/acme/expenses?missing_receipt=true&property_tagged=true&from=2026-07-01&to=2027-06-30' });
+		render(ListPage);
+		await screen.findByText('Office supplies');
+		expect(apiMock).toHaveBeenCalledWith('GET', '/api/v1/orgs/acme/expenses?from=2026-07-01&to=2027-06-30&missing_receipt=true&property_tagged=true');
+		expect(screen.getByText('Showing property expenses with no receipt.')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all expenses' }));
+		await vi.waitFor(() => expect(apiMock).toHaveBeenLastCalledWith('GET', '/api/v1/orgs/acme/expenses?from=2026-07-01&to=2027-06-30'));
+		expect(screen.queryByText('Showing property expenses with no receipt.')).toBeNull();
+	});
 });
+

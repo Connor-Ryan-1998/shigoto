@@ -1,6 +1,7 @@
 // Components the editor contract can mount, by the name editors/*.yaml use.
 
 import ExpenseNewPage from '../../routes/[org=org]/expenses/new/+page.svelte';
+import ExpenseEditDialog from '../modules/reconciliation/ExpenseEditDialog.svelte';
 import InvoicePage from '../../routes/[org=org]/invoices/[id]/+page.svelte';
 import InvoiceNewPage from '../../routes/[org=org]/invoices/new/+page.svelte';
 import ContactDialog from '../modules/core/contacts/ContactDialog.svelte';
@@ -54,6 +55,7 @@ export const components = {
 	ContactDialog,
 	DepreciationItemDialog,
 	ExpenseNewPage,
+	ExpenseEditDialog,
 	InsuranceDialog,
 	Item21MappingDialog,
 	InvoiceNewPage,

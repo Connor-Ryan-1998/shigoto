@@ -7,19 +7,23 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import DataTable from '../../../../lib/components/DataTable.svelte';
 	import type { Expense, ExpenseLine } from '../../../../lib/modules/reconciliation/expenses';
-	import type { SimpleOption } from '../../../../lib/modules/reconciliation/ExpenseForm.svelte';
+	import type { Category, SimpleOption } from '../../../../lib/modules/reconciliation/ExpenseForm.svelte';
+	import ExpenseEditDialog from '../../../../lib/modules/reconciliation/ExpenseEditDialog.svelte';
 
 	const org = $derived(page.params.org);
 	const id = $derived(page.params.id);
 	const key = $derived(`${org}:${id}`);
 	const membership = $derived(session.currentOrg?.slug === org ? session.currentOrg : null);
 	const canRead = $derived(session.modules.includes('reconciliation') && (membership?.perms.includes('reports_read') ?? false));
+	const canWrite = $derived(canRead && (membership?.perms.includes('recon_write') ?? false));
+	let editOpen = $state(false);
+	let warnings = $state<string[]>([]);
 	let expense = $state<Expense | null>(null);
 	let loadedKey = $state('');
 	let error = $state('');
 	let seq = 0;
 	let lookupSeq = 0;
-	let categories = $state<SimpleOption[]>([]);
+	let categories = $state<Category[]>([]);
 	let suppliers = $state<SimpleOption[]>([]);
 	let properties = $state<SimpleOption[]>([]);
 	let projects = $state<SimpleOption[]>([]);
@@ -31,6 +35,8 @@
 		expense = null;
 		loadedKey = '';
 		error = '';
+		warnings = [];
+		editOpen = false;
 		try {
 			const result = await api<Expense>('GET', `/api/v1/orgs/${slug}/expenses/${expenseID}`);
 			if (request !== seq || target !== key || !canRead) return;
@@ -52,7 +58,7 @@
 			session.modules.includes('property') ? 'properties' : '',
 			session.modules.includes('timesheets') ? 'projects' : ''
 		];
-		const results = await Promise.allSettled(paths.map((path) => path ? api<SimpleOption[]>('GET', `/api/v1/orgs/${slug}/${path}`) : Promise.resolve([])));
+		const results = await Promise.allSettled(paths.map((path) => path ? api<Category[]>('GET', `/api/v1/orgs/${slug}/${path}`) : Promise.resolve([])));
 		if (request !== lookupSeq || slug !== org || !canRead) return;
 		[categories, suppliers, properties, projects] = results.map((result) => result.status === 'fulfilled' ? result.value : []);
 		if (results.some((result) => result.status === 'rejected')) lookupWarning = 'Some names could not be loaded; stored IDs are shown instead.';
@@ -70,7 +76,9 @@
 	}
 </script>
 
-<PageHeader title={`Expense ${id}`} back={{ href: `/${org}/expenses`, label: 'Back to expenses' }} />
+<PageHeader title={`Expense ${id}`} back={{ href: `/${org}/expenses`, label: 'Back to expenses' }}>
+	{#snippet actions()}{#if canWrite && expense && loadedKey === key}<Button onclick={() => editOpen = true}>Edit expense</Button>{/if}{/snippet}
+</PageHeader>
 {#snippet categoryCell(line: ExpenseLine)}{label(categories, line.category_id, 'Category')}{/snippet}
 {#snippet amountCell(line: ExpenseLine)}{money(line.amount)}{/snippet}
 {#snippet gstCell(line: ExpenseLine)}{money(line.gst_amount)}{/snippet}
@@ -85,6 +93,7 @@
 	<p role="alert" class="alert alert-error alert-soft mb-2">{error}</p>
 	<Button onclick={() => org && id && load(org, id)}>Retry expense</Button>
 {:else if expense}
+	{#if warnings.length}<ul role="status" class="alert alert-warning alert-soft mb-3 flex flex-col items-start">{#each warnings as w (w)}<li>{w}</li>{/each}</ul>{/if}
 	<h2 class="mb-2 text-lg font-semibold">{expense.description}</h2>
 	<dl class="mb-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 [&_dt]:font-semibold [&_dt]:text-base-content/70">
 		<dt>Spent on</dt><dd>{expense.spent_on}</dd>
@@ -104,4 +113,10 @@
 	{:else}
 		<p class="mt-4 text-base-content/70">No receipt attached.</p>
 	{/if}
+{/if}
+{#if canWrite && expense && loadedKey === key}
+	<ExpenseEditDialog bind:open={editOpen} org={org ?? ''} {expense} {categories} {suppliers}
+		properties={session.modules.includes('property') ? properties : undefined}
+		projects={session.modules.includes('timesheets') ? projects : undefined}
+		onsaved={(saved, w) => { expense = saved; warnings = w; }} />
 {/if}

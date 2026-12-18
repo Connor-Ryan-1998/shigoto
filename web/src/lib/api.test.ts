@@ -31,6 +31,17 @@ describe('api', () => {
 		expect(headers['X-Shigoto-CSRF']).toBe('1');
 	});
 
+	it('sends the CSRF header on PATCH', async () => {
+		vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { ok: true }));
+
+		await api('PATCH', '/api/v1/thing', { a: 1 });
+
+		const [, init] = vi.mocked(fetch).mock.calls[0];
+		const headers = init?.headers as Record<string, string>;
+		expect(init?.method).toBe('PATCH');
+		expect(headers['X-Shigoto-CSRF']).toBe('1');
+	});
+
 	it('passes an abort signal to fetch', async () => {
 		vi.mocked(fetch).mockResolvedValue(jsonResponse(200, { ok: true }));
 		const controller = new AbortController();

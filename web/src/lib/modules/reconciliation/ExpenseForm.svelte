@@ -70,7 +70,8 @@
 		onchange,
 		onReceiptUpload,
 		onSubmit,
-		initialPropertyId = ''
+		initialPropertyId = '',
+		initial
 	}: {
 		// When supplied, split lines must sum to the bank debit's magnitude.
 		lineAmountCents?: number;
@@ -92,6 +93,10 @@
 		onSubmit: (expense: NewExpense) => void;
 		// Seeds the first line's property (e.g. "Add bill" from a property).
 		initialPropertyId?: string;
+		// Seeds every field from a stored expense, for editing. A line's GST
+		// code becomes an override only when it differs from its category's
+		// default, so changing the category still picks up the new default.
+		initial?: NewExpense;
 	} = $props();
 
 	let receiptError = $state('');
@@ -138,11 +143,25 @@
 	// fresh each time the drawer opens a different line (see LineDrawer),
 	// so that's the only time a default is needed; untrack makes the
 	// one-shot intent explicit rather than tracking lineDate ongoing.
-	let spentOn = $state(untrack(() => lineDate));
-	let supplierId = $state('');
-	let description = $state('');
-	let rows = $state<Row[]>([{ ...emptyRow(), propertyId: untrack(() => initialPropertyId) }]);
-	let receiptFileId = $state<number | undefined>(undefined);
+	const seed = untrack(() => initial);
+	function seededRows(e: NewExpense): Row[] {
+		return e.lines.map((l) => {
+			const fallback = untrack(() => categories.find((c) => c.id === l.category_id)?.default_gst_code);
+			return {
+				id: nextId++,
+				categoryId: String(l.category_id),
+				amount: (l.amount / 100).toFixed(2),
+				gstCode: l.gst_code && l.gst_code !== fallback ? l.gst_code : '',
+				propertyId: l.property_id !== undefined ? String(l.property_id) : '',
+				projectId: l.project_id !== undefined ? String(l.project_id) : ''
+			};
+		});
+	}
+	let spentOn = $state(seed?.spent_on ?? untrack(() => lineDate));
+	let supplierId = $state(seed?.supplier_contact_id !== undefined ? String(seed.supplier_contact_id) : '');
+	let description = $state(seed?.description ?? '');
+	let rows = $state<Row[]>(seed ? seededRows(seed) : [{ ...emptyRow(), propertyId: untrack(() => initialPropertyId) }]);
+	let receiptFileId = $state<number | undefined>(seed?.receipt_file_id);
 
 	const categoryOptions = $derived(
 		expenseCategories.map((c) => ({ value: String(c.id), label: c.name }))

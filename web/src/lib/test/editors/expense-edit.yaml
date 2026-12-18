@@ -1,0 +1,22 @@
+id: expense-edit
+component: ExpenseEditDialog
+props:
+  open: true
+  org: acme
+  expense: {id: 7, spent_on: "2027-01-10", description: Gutter clean, total: 10000, lines: [{id: 1, category_id: 2, amount: 10000, gst_code: GST, gst_amount: 909}]}
+  categories: [{id: 2, name: Repairs, type: expense, default_gst_code: GST}]
+  suppliers: []
+callbacks: [onsaved]
+page: {org: acme}
+session: {perms: [reports_read, recon_write]}
+modules: [reconciliation]
+fill: {Description: Gutter repair}
+submit: Save
+request: PATCH /api/v1/orgs/acme/expenses/7
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

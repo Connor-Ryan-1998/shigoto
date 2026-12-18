@@ -24,7 +24,7 @@ export class ApiError extends Error {
 	}
 }
 
-const unsafeMethods = new Set(['POST', 'PUT', 'DELETE']);
+const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 // OnUnauthorized handles a 401 from any api() call. It resolves true when
 // the caller should retry the original request (the user re-authenticated
@@ -121,7 +121,7 @@ export function resetOnUnauthorized(): void {
 }
 
 export async function api<T>(
-	method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
 	path: string,
 	body?: unknown | FormData,
 	// signal aborts the request (fetch rejects with an AbortError).
