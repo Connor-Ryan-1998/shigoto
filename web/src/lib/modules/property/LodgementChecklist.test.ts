@@ -77,3 +77,24 @@ it('reports a failed load and retries', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 	expect(await screen.findByText('Nothing left to resolve for FY2027.')).toBeTruthy();
 });
+
+it('does not claim clearance when checks could not run', async () => {
+	signIn();
+	const off = { status: 'unavailable' };
+	mockApi({ 'GET /api/v1/orgs/acme/rental-reports/checklist?fy=2027': report(2027, {
+		unmatched_bank_lines: off, missing_receipts: off, unmapped_categories: off, capital_lines_review: off, borrowing_costs_over_100: off
+	}) });
+	render(LodgementChecklist, { org: 'acme', fy: '2027' });
+	expect(await screen.findByText('The checks that ran found nothing for FY2027; 5 checks need reconciliation switched on.')).toBeTruthy();
+	expect(screen.queryByText(/Nothing left to resolve/)).toBeNull();
+});
+
+it('lists every returned record and says how many more exist when there is no full list', async () => {
+	signIn();
+	const items = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, label: `Capital ${i + 1}`, link: `/expenses/${i + 1}` }));
+	mockApi({ 'GET /api/v1/orgs/acme/rental-reports/checklist?fy=2027': report(2027, { capital_lines_review: { status: 'fail', count: 25, items } }) });
+	render(LodgementChecklist, { org: 'acme', fy: '2027' });
+	const row = await screen.findByRole('row', { name: /Capital items to confirm/ });
+	expect(within(row).getAllByRole('link')).toHaveLength(20);
+	expect(within(row).getByText('and 5 more')).toBeTruthy();
+});

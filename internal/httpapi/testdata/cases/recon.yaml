@@ -112,4 +112,3 @@ cases:
     as: owner
     request: {method: GET, path: "/api/v1/orgs/acme/expenses?missing_receipt=true&property_tagged=true"}
     expect: {status: 200, body: [], exact: true}
-

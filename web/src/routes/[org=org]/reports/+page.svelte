@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, ApiError } from '../../../lib/api';
 	import { money, todayLocal } from '../../../lib/format';
@@ -126,7 +127,12 @@
 	const member = $derived(session.currentOrg?.slug === org ? session.currentOrg : null);
 	const canMapLabels = $derived(session.modules.includes('reconciliation') && (member?.perms.includes('recon_write') ?? false));
 	const rentalFYOptions = fyOptions(fyEndYear, 10);
-	let rentalFY = $state(String(fyEndYear));
+	// The rental report's checklist link names its year (?fy=); otherwise
+	// start on the current financial year.
+	const urlFY = untrack(() => page.url?.searchParams.get('fy') ?? '');
+	let rentalFY = $state(rentalFYOptions.some((o) => o.value === urlFY) ? urlFY : String(fyEndYear));
+	// Bumped after Item 21 labels change, so the checklist re-runs.
+	let checklistVersion = $state(0);
 	let rentalProperty = $state('');
 	let rentalProperties = $state<{ id: number; name: string }[]>([]);
 	let labelsOpen = $state(false);
@@ -289,7 +295,7 @@
 	<section class="my-4 rounded-box border border-base-300 p-4" aria-labelledby="lodgement-checklist">
 		<h3 id="lodgement-checklist" class="mb-1 font-semibold">Pre-lodgement checklist</h3>
 		<p class="mb-3 text-sm text-base-content/70">Everything still open for the whole organisation in the chosen financial year. Resolve blockers before sending figures to your accountant.</p>
-		<LodgementChecklist {org} fy={rentalFY} />
+		<LodgementChecklist {org} fy={rentalFY} version={checklistVersion} />
 	</section>
 	<p class="my-3 flex flex-wrap gap-4">
 		<a class="link link-primary" href={`/${org}/reports/rental?kind=item21&${rentalQuery}`}>Item 21 view</a>
@@ -299,7 +305,7 @@
 	</p>
 	{#if canMapLabels}
 		<Button variant="secondary" onclick={() => (labelsOpen = true)}>Item 21 labels</Button>
-		<Item21MappingDialog bind:open={labelsOpen} {org} onsaved={() => {}} />
+		<Item21MappingDialog bind:open={labelsOpen} {org} onsaved={() => { checklistVersion++; }} />
 	{/if}
 </section>
 {/if}

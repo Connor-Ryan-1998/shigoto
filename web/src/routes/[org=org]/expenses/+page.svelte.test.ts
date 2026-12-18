@@ -239,4 +239,3 @@ describe('Expenses', () => {
 		expect(screen.queryByText('Showing property expenses with no receipt.')).toBeNull();
 	});
 });
-

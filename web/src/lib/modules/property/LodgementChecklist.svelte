@@ -20,11 +20,8 @@
 	import { money } from '../../format';
 	import LoadState from '../../components/LoadState.svelte';
 
-	let { org, fy }: { org: string; fy: string } = $props();
-
-	// Show at most this many sample records under each failing check; the
-	// check's own link leads to the full list.
-	const SHOWN_ITEMS = 5;
+	// version: bump it to re-run the checks (e.g. after labels change).
+	let { org, fy, version = 0 }: { org: string; fy: string; version?: number } = $props();
 
 	let data = $state<Checklist | null>(null);
 	let loadedKey = $state('');
@@ -44,18 +41,21 @@
 			if (token === seq && scope === key) error = e instanceof ApiError ? e.message : 'Could not load the checklist.';
 		}
 	}
-	$effect(() => { if (org && fy) load(org, fy); return () => { seq++; }; });
+	$effect(() => { version; if (org && fy) load(org, fy); return () => { seq++; }; });
 
 	const failing = $derived(data?.checks.filter((c) => c.status === 'fail') ?? []);
 	const blockers = $derived(failing.filter((c) => c.severity === 'blocker').length);
 	const warnings = $derived(failing.length - blockers);
+	const unavailable = $derived(data?.checks.filter((c) => c.status === 'unavailable').length ?? 0);
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 	const href = (path: string) => `/${org}${path}`;
 </script>
 
 <LoadState loading={loadedKey !== key} {error} loadingLabel="Checking the year…" onretry={() => load(org, fy)}>
 	{#if data}
-		{#if failing.length === 0}
+		{#if failing.length === 0 && unavailable > 0}
+			<p role="status" class="alert alert-info alert-soft mb-3">The checks that ran found nothing for FY{data.fy}; {plural(unavailable, 'check')} need reconciliation switched on.</p>
+		{:else if failing.length === 0}
 			<p role="status" class="alert alert-success alert-soft mb-3">Nothing left to resolve for FY{data.fy}.</p>
 		{:else}
 			<p role="status" class="alert alert-warning alert-soft mb-3">{plural(blockers, 'blocker')}, {plural(warnings, 'warning')} to resolve</p>
@@ -78,14 +78,15 @@
 							<td>
 								{#if c.status === 'fail'}
 									<ul class="flex flex-col gap-1">
-										{#each c.items.slice(0, SHOWN_ITEMS) as it (it.id)}
+										{#each c.items as it, i (i)}
 											<li>
 												{#if it.link}<a class="link" href={href(it.link)}>{it.label}{it.date ? ` ${it.date}` : ''}</a>{:else}{it.label}{it.date ? ` ${it.date}` : ''}{/if}
 												{#if it.amount !== undefined}<span class="tabular-nums text-base-content/70"> {money(it.amount)}</span>{/if}
 											</li>
 										{/each}
 									</ul>
-									{#if c.link}<a class="link link-primary" href={href(c.link)}>Review {c.count}</a>{/if}
+									{#if c.link}<a class="link link-primary" href={href(c.link)}>Review {c.count}</a>
+									{:else if c.count > c.items.length}<span class="text-base-content/70">and {c.count - c.items.length} more</span>{/if}
 								{/if}
 							</td>
 						</tr>

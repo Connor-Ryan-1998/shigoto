@@ -165,4 +165,33 @@ describe("reports page", () => {
     const paths = apiMock.mock.calls.map((c) => c[1] as string);
     expect(paths).toContain("/api/v1/orgs/acme/rental-reports/checklist?fy=2026");
   });
+
+  it("opens the checklist on the year named in the URL", async () => {
+    signIn();
+    session.setModules(["property", "reconciliation"]);
+    setPage({ params: { org: "acme" }, url: "http://localhost/acme/reports?fy=2026" });
+    apiMock.mockImplementation((_m: string, p: string) =>
+      p.endsWith("/properties") ? Promise.resolve([]) : route(p),
+    );
+    render(Page);
+    expect(await screen.findByText("Nothing left to resolve for FY2026.")).toBeTruthy();
+    expect((screen.getByLabelText("Financial year") as HTMLSelectElement).value).toBe("2026");
+  });
+
+  it("rechecks the year after Item 21 labels are saved", async () => {
+    signIn();
+    session.setModules(["property", "reconciliation"]);
+    apiMock.mockImplementation((m: string, p: string) =>
+      p.endsWith("/properties") ? Promise.resolve([])
+        : p.endsWith("/categories") ? Promise.resolve([])
+        : route(p),
+    );
+    render(Page);
+    await screen.findByText("Nothing left to resolve for FY2027.");
+    const checklistCalls = () => apiMock.mock.calls.filter(([, p]) => String(p).includes("/rental-reports/checklist")).length;
+    expect(checklistCalls()).toBe(1);
+    (await screen.findByRole("button", { name: "Item 21 labels" })).click();
+    (await screen.findByRole("button", { name: "Save labels" })).click();
+    await vi.waitFor(() => expect(checklistCalls()).toBe(2));
+  });
 });

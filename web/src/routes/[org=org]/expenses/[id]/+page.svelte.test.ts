@@ -74,6 +74,31 @@ describe('Expense details', () => {
 		expect(screen.getByText('residential property expenses are input-taxed; GST credit not claimed')).toBeTruthy();
 		const call = apiMock.mock.calls.find(([m]) => m === 'PATCH')!;
 		expect(call[1]).toBe('/api/v1/orgs/acme/expenses/7');
-		expect(call[2]).toEqual({ spent_on: '2026-11-01', description: 'Office supplies (fixed)', supplier_contact_id: 4, receipt_file_id: 9, lines: [{ category_id: 2, amount: 11000, gst_code: 'GST', property_id: 3 }] });
+		expect(call[2]).toEqual({ description: 'Office supplies (fixed)' });
+	});
+	it('sends the split only when it changed', async () => {
+		session.setMe({ user: { id: 1, email: 'owner@example.com', name: 'Owner' }, orgs: [{ slug: 'acme', name: 'acme', role: 'owner', perms: ['reports_read', 'invoices_read', 'recon_write'] }] });
+		session.setOrg('acme');
+		apiMock.mockImplementation((m: string, p: string) => m === 'PATCH' ? Promise.resolve(expense) : p.endsWith('/categories') ? Promise.resolve([{ id: 2, name: 'Supplies', type: 'expense', default_gst_code: 'GST' }, { id: 5, name: 'Repairs', type: 'expense', default_gst_code: 'GST' }]) : route(m, p));
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit expense' }));
+		await fireEvent.change(await screen.findByLabelText('Category'), { target: { value: '5' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await vi.waitFor(() => expect(apiMock.mock.calls.some(([m]) => m === 'PATCH')).toBe(true));
+		const call = apiMock.mock.calls.find(([m]) => m === 'PATCH')!;
+		expect(call[2]).toEqual({ lines: [{ category_id: 5, amount: 11000, property_id: 3 }] });
+	});
+	it('asks before discarding a removed split line', async () => {
+		session.setMe({ user: { id: 1, email: 'owner@example.com', name: 'Owner' }, orgs: [{ slug: 'acme', name: 'acme', role: 'owner', perms: ['reports_read', 'invoices_read', 'recon_write'] }] });
+		session.setOrg('acme');
+		const twoLines = { ...expense, bank_line_id: undefined, lines: [...expense.lines, { id: 2, category_id: 2, amount: 500, gst_code: 'GST', gst_amount: 45 }] };
+		apiMock.mockImplementation((m: string, p: string) => p.endsWith('/expenses/7') ? Promise.resolve(twoLines) : route(m, p));
+		const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Edit expense' }));
+		await fireEvent.click(await screen.findByRole('button', { name: /^Remove\s*line 2$/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(confirm).toHaveBeenCalled();
+		expect(screen.getByRole('dialog', { name: 'Edit expense' })).toBeTruthy();
 	});
 });
