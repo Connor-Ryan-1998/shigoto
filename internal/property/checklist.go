@@ -3,6 +3,7 @@ package property
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -49,6 +50,7 @@ type checkRange struct {
 	orgID    int64
 	fy       int
 	from, to time.Time
+	today    time.Time
 }
 
 func (r checkRange) fromTo() string {
@@ -61,10 +63,14 @@ func (r checkRange) fromTo() string {
 type checkDef struct {
 	key, title, severity string
 	needsRecon           bool
-	sql                  string
-	args                 func(r checkRange) []any
-	link                 func(r checkRange) string
-	itemLink             func(it CheckItem, ref *int64) string
+	// run, when set, computes the check's items in Go instead of sql.
+	run      func(ctx context.Context, q core.Querier, r checkRange) ([]CheckItem, error)
+	sql      string
+	args     func(r checkRange) []any
+	link     func(r checkRange) string
+	itemLink func(it CheckItem, ref *int64) string
+	// itemFY appends ?fy=<year> to each item link, for pages that read it.
+	itemFY bool
 }
 
 func orgRange(r checkRange) []any { return []any{r.orgID, r.from, r.to} }
@@ -83,16 +89,7 @@ var checkDefs = []checkDef{
 	},
 	{
 		key: "unissued_rent_drafts", title: "Rent periods never invoiced", severity: "blocker",
-		sql: `SELECT rp.id, pr.name, rp.period_start, rp.amount_due, pr.id, l.id, count(*) OVER ()
-			FROM rent_periods rp
-			JOIN leases l ON l.org_id = rp.org_id AND l.id = rp.lease_id
-			JOIN properties pr ON pr.org_id = l.org_id AND pr.id = l.property_id
-			LEFT JOIN invoices i ON i.org_id = rp.org_id AND i.id = rp.invoice_id
-			WHERE rp.org_id = $1 AND rp.period_start BETWEEN $2 AND $3
-			  AND (rp.invoice_id IS NULL OR i.status = 'draft')
-			ORDER BY rp.period_start, rp.id`,
-		args:     orgRange,
-		itemLink: func(_ CheckItem, ref *int64) string { return "/leases/" + idStr(*ref) },
+		run: unissuedRent,
 	},
 	{
 		key: "rent_owing", title: "Rent still owing", severity: "warning",
@@ -142,7 +139,7 @@ var checkDefs = []checkDef{
 			FROM properties pr
 			WHERE pr.org_id = $1
 			  AND EXISTS (SELECT 1 FROM leases l WHERE l.org_id = pr.org_id AND l.property_id = pr.id
-				AND l.start_date <= $3 AND coalesce(least(l.termination_date, l.end_date), 'infinity'::date) >= $2)
+				AND l.start_date <= $3 AND coalesce(l.termination_date, 'infinity'::date) >= $2)
 			  AND NOT EXISTS (SELECT 1 FROM payments p
 				JOIN invoices i ON i.org_id = p.org_id AND i.id = p.invoice_id
 				JOIN invoice_lines il ON il.org_id = i.org_id AND il.invoice_id = i.id
@@ -174,6 +171,7 @@ var checkDefs = []checkDef{
 			ORDER BY pr.name, pr.id`,
 		args:     func(r checkRange) []any { return []any{r.orgID, r.to, r.fy} },
 		itemLink: func(it CheckItem, _ *int64) string { return "/properties/" + idStr(it.ID) + "/depreciation" },
+		itemFY:   true,
 	},
 	{
 		key: "borrowing_costs_over_100", title: "Borrowing costs over $100 (usually spread over 5 years)", severity: "warning", needsRecon: true,
@@ -188,6 +186,7 @@ var checkDefs = []checkDef{
 			ORDER BY pr.name, pr.id`,
 		args:     orgRange,
 		itemLink: func(it CheckItem, _ *int64) string { return "/properties/" + idStr(it.ID) + "/bills" },
+		itemFY:   true,
 	},
 }
 
@@ -195,7 +194,10 @@ var checkDefs = []checkDef{
 // (named by its end year), in a fixed order. Checks that need the
 // reconciliation module report "unavailable" without querying when
 // reconEnabled is false. It never changes data.
-func Checklist(ctx context.Context, q core.Querier, orgID int64, fy int, reconEnabled bool) ([]CheckResult, error) {
+//
+// today (a UTC-midnight calendar date) bounds the rent schedule: periods
+// starting after it aren't due yet, so they aren't flagged.
+func Checklist(ctx context.Context, q core.Querier, orgID int64, fy int, today time.Time, reconEnabled bool) ([]CheckResult, error) {
 	month, err := reports.OrgFYStartMonth(ctx, q, orgID)
 	if err != nil {
 		return nil, err
@@ -204,7 +206,7 @@ func Checklist(ctx context.Context, q core.Querier, orgID int64, fy int, reconEn
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", core.ErrInvalidInput, err)
 	}
-	r := checkRange{orgID: orgID, fy: fy, from: from, to: to}
+	r := checkRange{orgID: orgID, fy: fy, from: from, to: to, today: today}
 
 	out := make([]CheckResult, 0, len(checkDefs))
 	for _, def := range checkDefs {
@@ -217,7 +219,20 @@ func Checklist(ctx context.Context, q core.Querier, orgID int64, fy int, reconEn
 			out = append(out, res)
 			continue
 		}
-		if err := runCheck(ctx, q, def, r, &res); err != nil {
+		var err error
+		if def.run != nil {
+			var items []CheckItem
+			if items, err = def.run(ctx, q, r); err == nil {
+				res.Count = len(items)
+				if len(items) > checklistItemCap {
+					items = items[:checklistItemCap]
+				}
+				res.Items = append(res.Items, items...)
+			}
+		} else {
+			err = runCheck(ctx, q, def, r, &res)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("check %s: %w", def.key, err)
 		}
 		if res.Count > 0 {
@@ -248,9 +263,112 @@ func runCheck(ctx context.Context, q core.Querier, def checkDef, r checkRange, r
 		}
 		if def.itemLink != nil {
 			it.Link = def.itemLink(it, ref)
+			if def.itemFY {
+				it.Link += "?fy=" + strconv.Itoa(r.fy)
+			}
 		}
 		res.Count = total
 		res.Items = append(res.Items, it)
 	}
 	return rows.Err()
+}
+
+// unissuedRent finds the year's rent periods that were never invoiced:
+// periods the rent run recorded whose invoice is missing, still a draft or
+// voided, and periods the lease schedule says were due by today (or the
+// year's end, if earlier) that the rent run never recorded at all - e.g.
+// because it didn't run. Paid-through dates and terminations are respected
+// through the lease's own schedule (LeaseTerms).
+func unissuedRent(ctx context.Context, q core.Querier, r checkRange) ([]CheckItem, error) {
+	type key struct {
+		lease int64
+		start time.Time
+	}
+	recorded := map[key]bool{}
+	var items []CheckItem
+	rows, err := q.Query(ctx, `
+		SELECT rp.lease_id, rp.period_start, rp.amount_due, pr.id, pr.name, (i.id IS NOT NULL AND i.status NOT IN ('draft', 'void'))
+		FROM rent_periods rp
+		JOIN leases l ON l.org_id = rp.org_id AND l.id = rp.lease_id
+		JOIN properties pr ON pr.org_id = l.org_id AND pr.id = l.property_id
+		LEFT JOIN invoices i ON i.org_id = rp.org_id AND i.id = rp.invoice_id
+		WHERE rp.org_id = $1 AND rp.period_start BETWEEN $2 AND $3`, r.orgID, r.from, r.to)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var leaseID, propertyID, amount int64
+		var start time.Time
+		var name string
+		var invoiced bool
+		if err := rows.Scan(&leaseID, &start, &amount, &propertyID, &name, &invoiced); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		recorded[key{leaseID, start}] = true
+		if !invoiced {
+			items = append(items, rentItem(leaseID, propertyID, name, start, amount))
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	asOf := r.to
+	if r.today.Before(asOf) {
+		asOf = r.today
+	}
+	leaseRows, err := q.Query(ctx, `
+		SELECT l.id FROM leases l
+		WHERE l.org_id = $1 AND l.start_date <= $3 AND (l.termination_date IS NULL OR l.termination_date >= $2)
+		ORDER BY l.id`, r.orgID, r.from, asOf)
+	if err != nil {
+		return nil, err
+	}
+	var leaseIDs []int64
+	for leaseRows.Next() {
+		var id int64
+		if err := leaseRows.Scan(&id); err != nil {
+			leaseRows.Close()
+			return nil, err
+		}
+		leaseIDs = append(leaseIDs, id)
+	}
+	leaseRows.Close()
+	if err := leaseRows.Err(); err != nil {
+		return nil, err
+	}
+	for _, leaseID := range leaseIDs {
+		lease, err := GetLease(ctx, q, r.orgID, leaseID)
+		if err != nil {
+			return nil, err
+		}
+		prop, err := GetProperty(ctx, q, r.orgID, lease.PropertyID)
+		if err != nil {
+			return nil, err
+		}
+		terms := lease.ToTerms()
+		terms.PaidTo = lease.PaidToDate
+		for _, p := range PeriodsToInvoice(terms, asOf, 0) {
+			if p.Start.Before(r.from) || recorded[key{leaseID, p.Start}] {
+				continue
+			}
+			items = append(items, rentItem(leaseID, prop.ID, prop.Name, p.Start, int64(periodTotal(p))))
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if *items[i].Date != *items[j].Date {
+			return *items[i].Date < *items[j].Date
+		}
+		return items[i].ID < items[j].ID
+	})
+	return items, nil
+}
+
+// rentItem is one uninvoiced rent period; its ID is the lease's, and it
+// links to the lease's ledger.
+func rentItem(leaseID, propertyID int64, name string, start time.Time, amount int64) CheckItem {
+	date := start.Format(dateLayout)
+	return CheckItem{ID: leaseID, Label: name, Date: &date, Amount: &amount, PropertyID: &propertyID, Link: "/leases/" + idStr(leaseID)}
 }

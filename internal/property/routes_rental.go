@@ -212,7 +212,7 @@ func checklistHandler(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		module.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	checks, err := Checklist(r.Context(), d.Pool, orgID, fy, d.Cfg.Modules["reconciliation"])
+	checks, err := Checklist(r.Context(), d.Pool, orgID, fy, today(d), d.Cfg.Modules["reconciliation"])
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return

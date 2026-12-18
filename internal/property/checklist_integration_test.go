@@ -19,6 +19,10 @@ func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 // FY2027 is 2026-07-01..2027-06-30 for the default July start.
 const checklistFY = 2027
 
+// checklistToday is early in FY2027, before any weekly rent period of a
+// lease starting 2026-01-05 (Mondays) falls due in the year.
+var checklistToday = testkit.Date("2026-07-02")
+
 var checklistOrder = []string{
 	"unmatched_bank_lines", "unissued_rent_drafts", "rent_owing", "missing_receipts",
 	"unmapped_categories", "no_rent_received", "capital_lines_review", "missing_depreciation",
@@ -27,7 +31,7 @@ var checklistOrder = []string{
 
 func checklist(t *testing.T, e *testkit.Env, org core.Org, reconEnabled bool) map[string]property.CheckResult {
 	t.Helper()
-	results, err := property.Checklist(e.Ctx, e.Pool, org.ID, checklistFY, reconEnabled)
+	results, err := property.Checklist(e.Ctx, e.Pool, org.ID, checklistFY, checklistToday, reconEnabled)
 	if err != nil {
 		t.Fatalf("Checklist: %v", err)
 	}
@@ -204,10 +208,10 @@ func TestChecklistNoRentAndDepreciation(t *testing.T) {
 	e.Lease(org, let.ID, tenant.ID)
 	e.Lease(org, idle.ID, tenant.ID)
 	ended := e.Property(org, testkit.PropertyName("Sold"))
-	e.Lease(org, ended.ID, tenant.ID, func(l *property.NewLease) {
-		l.StartDate = testkit.Date("2025-01-06")
-		l.EndDate = ptr(testkit.Date("2026-06-29"))
-	})
+	sold := e.Lease(org, ended.ID, tenant.ID, func(l *property.NewLease) { l.StartDate = testkit.Date("2025-01-06") })
+	if _, err := property.TerminateLease(e.Ctx, e.Pool, org.ID, sold.ID, testkit.Date("2026-06-29")); err != nil {
+		t.Fatal(err)
+	}
 	paidRent(e, org, tenant.ID, let.ID, "2026-08-01", "2026-08-05")
 	item := aircon(let.ID)
 	item.Amounts = []property.DepreciationAmount{{FY: 2026, Amount: 45000}}
@@ -221,7 +225,7 @@ func TestChecklistNoRentAndDepreciation(t *testing.T) {
 		t.Errorf("no_rent items = %+v, want Idle", r.Items)
 	}
 	d := wantCheck(t, got, "missing_depreciation", "fail", 1)
-	if len(d.Items) != 1 || d.Items[0].Link != "/properties/"+itoa(let.ID)+"/depreciation" {
+	if len(d.Items) != 1 || d.Items[0].Link != "/properties/"+itoa(let.ID)+"/depreciation?fy=2027" {
 		t.Errorf("missing_depreciation items = %+v", d.Items)
 	}
 }
@@ -236,7 +240,7 @@ func TestChecklistBorrowingThreshold(t *testing.T) {
 
 	expenseWithReceipt(t, e, org, "Borrowing costs", 1, testkit.Date("2026-08-03"), &p.ID)
 	r := wantCheck(t, checklist(t, e, org, true), "borrowing_costs_over_100", "fail", 1)
-	if len(r.Items) != 1 || r.Items[0].Amount == nil || *r.Items[0].Amount != 10001 || r.Items[0].PropertyID == nil || *r.Items[0].PropertyID != p.ID {
+	if len(r.Items) != 1 || r.Items[0].Amount == nil || *r.Items[0].Amount != 10001 || r.Items[0].PropertyID == nil || *r.Items[0].PropertyID != p.ID || r.Items[0].Link != "/properties/"+itoa(p.ID)+"/bills?fy=2027" {
 		t.Errorf("items = %+v", r.Items)
 	}
 }
@@ -298,5 +302,52 @@ func TestChecklistRouteReconGating(t *testing.T) {
 	}
 	if len(body.Checks) != 9 || body.Checks[0].Check != "unmatched_bank_lines" || body.Checks[0].Status != "unavailable" {
 		t.Fatalf("checks = %+v", body.Checks)
+	}
+}
+
+// TestChecklistPeriodicRollover covers a lease whose fixed term ended
+// before the year without a termination: it continues periodic, so a
+// year with no rent received is still flagged.
+func TestChecklistPeriodicRollover(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	tenant := e.Contact(org, testkit.Kind("tenant"), testkit.Name("Tina"))
+	p := e.Property(org, testkit.PropertyName("Rolled over"))
+	e.Lease(org, p.ID, tenant.ID, func(l *property.NewLease) {
+		l.StartDate = testkit.Date("2025-01-06")
+		l.EndDate = ptr(testkit.Date("2026-06-29"))
+	})
+
+	r := wantCheck(t, checklist(t, e, org, true), "no_rent_received", "fail", 1)
+	if len(r.Items) != 1 || r.Items[0].Label != "Rolled over" {
+		t.Errorf("items = %+v", r.Items)
+	}
+}
+
+// TestChecklistMissedRentRun covers rent periods the rent run never
+// recorded at all: they are due by today under the lease schedule but have
+// no rent_periods row, so they count as never invoiced.
+func TestChecklistMissedRentRun(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	tenant := e.Contact(org, testkit.Kind("tenant"), testkit.Name("Tina"))
+	p := e.Property(org, testkit.PropertyName("Cottage"))
+	lease := e.Lease(org, p.ID, tenant.ID)
+	issued := e.Invoice(org, tenant.ID, testkit.Amount(50000), testkit.Source("rent"), testkit.LineProperty(p.ID), testkit.Issued(testkit.Date("2026-07-06")))
+	if _, err := e.Pool.Exec(e.Ctx, `INSERT INTO rent_periods (org_id, lease_id, period_start, period_end, amount_due, invoice_id)
+		VALUES ($1, $2, '2026-07-06', '2026-07-12', 50000, $3)`, org.ID, lease.ID, issued.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := property.Checklist(e.Ctx, e.Pool, org.ID, checklistFY, testkit.Date("2026-08-01"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := results[1]
+	if r.Check != "unissued_rent_drafts" || r.Status != "fail" || r.Count != 3 {
+		t.Fatalf("unissued_rent_drafts = %+v, want 3 missing weekly periods (13, 20, 27 July)", r)
+	}
+	if r.Items[0].Date == nil || *r.Items[0].Date != "2026-07-13" || r.Items[0].Link != "/leases/"+itoa(lease.ID) || r.Items[0].Amount == nil || *r.Items[0].Amount != 50000 {
+		t.Errorf("first item = %+v", r.Items[0])
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"shigoto/internal/auth"
 	"shigoto/internal/core"
 	"shigoto/internal/module"
+	"shigoto/internal/property"
 	"shigoto/internal/recon"
 	"shigoto/internal/testkit"
 )
@@ -330,5 +331,40 @@ func TestListExpensesMissingReceiptPropertyTagged(t *testing.T) {
 	missing, _ := recon.ListExpenses(e.Ctx, e.Pool, org.ID, recon.ExpenseFilter{MissingReceipt: true})
 	if len(missing) != 2 {
 		t.Fatalf("missing-receipt only = %d, want 2", len(missing))
+	}
+}
+
+// TestUpdateExpenseWarnsOnDepreciationLink covers re-splitting an expense
+// a depreciation item records as its purchase: the item keeps pointing at
+// the expense, so the edit warns that the item needs checking.
+func TestUpdateExpenseWarnsOnDepreciationLink(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	p := e.Property(org, testkit.Commercial())
+	equipment := categoryByName(t, e.Pool, org.ID, "Equipment")
+	repairs := categoryByName(t, e.Pool, org.ID, "Repairs & maintenance")
+	exp, _, err := recon.CreateExpense(e.Ctx, e.Pool, org.ID, recon.NewExpense{
+		SpentOn: testkit.Date("2026-08-10"), Description: "Aircon",
+		Lines: []recon.NewExpenseLine{{CategoryID: equipment.ID, Amount: 320000, PropertyID: &p.ID}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := property.CreateDepreciationItem(e.Ctx, e.Pool, org.ID, property.DepreciationItem{
+		PropertyID: p.ID, Name: "Aircon", Type: "plant_equipment", InstalledOn: testkit.Date("2026-08-10"), ExpenseID: &exp.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, warnings, err := update(e, org, exp.ID, recon.ExpensePatch{Description: ptr("Aircon unit")})
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("header-only edit: warnings %v, err %v; want none", warnings, err)
+	}
+	_, warnings, err = update(e, org, exp.ID, recon.ExpensePatch{Lines: &[]recon.NewExpenseLine{{CategoryID: repairs.ID, Amount: 320000, PropertyID: &p.ID}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || warnings[0] != "this expense is linked to a depreciation item; check the item still matches its lines" {
+		t.Fatalf("warnings = %v", warnings)
 	}
 }

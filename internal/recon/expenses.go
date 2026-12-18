@@ -547,6 +547,15 @@ func UpdateExpense(ctx context.Context, q core.Querier, orgID, id int64, p Expen
 		if w != nil {
 			warnings = w
 		}
+		if linesChanged(before.Lines, resolved) {
+			var linked bool
+			if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM depreciation_items WHERE org_id = $1 AND expense_id = $2)`, orgID, id).Scan(&linked); err != nil {
+				return Expense{}, nil, err
+			}
+			if linked {
+				warnings = append(warnings, depreciationLinkWarning)
+			}
+		}
 		if _, err := q.Exec(ctx, `DELETE FROM expense_lines WHERE org_id = $1 AND expense_id = $2`, orgID, id); err != nil {
 			return Expense{}, nil, err
 		}
@@ -570,6 +579,30 @@ func UpdateExpense(ctx context.Context, q core.Querier, orgID, id int64, p Expen
 	}
 	return after, warnings, nil
 }
+
+// depreciationLinkWarning is returned when an edit changes the lines of an
+// expense a depreciation item records as its purchase: the item still
+// points at the expense, so a re-categorised capital line could otherwise
+// be both deducted and depreciated.
+const depreciationLinkWarning = "this expense is linked to a depreciation item; check the item still matches its lines"
+
+// linesChanged reports whether after differs from before in any line's
+// category, amount, GST code, property or project (in order).
+func linesChanged(before, after []ExpenseLine) bool {
+	if len(before) != len(after) {
+		return true
+	}
+	for i := range before {
+		b, a := before[i], after[i]
+		if b.CategoryID != a.CategoryID || b.Amount != a.Amount || b.GSTCode != a.GSTCode ||
+			!sameID(b.PropertyID, a.PropertyID) || !sameID(b.ProjectID, a.ProjectID) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameID(a, b *int64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 
 func linesTotal(lines []ExpenseLine) core.Cents {
 	var total core.Cents
