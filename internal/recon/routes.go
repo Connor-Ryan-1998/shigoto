@@ -733,6 +733,19 @@ func listExpensesHandler(w http.ResponseWriter, r *http.Request, d module.Deps) 
 		}
 		filter.Unlinked = v
 	}
+	for _, f := range []struct {
+		name string
+		dst  *bool
+	}{{"missing_receipt", &filter.MissingReceipt}, {"property_tagged", &filter.PropertyTagged}} {
+		if s := q.Get(f.name); s != "" {
+			v, err := strconv.ParseBool(s)
+			if err != nil {
+				module.WriteError(w, http.StatusUnprocessableEntity, f.name+" must be a boolean")
+				return
+			}
+			*f.dst = v
+		}
+	}
 
 	p := auth.From(r.Context())
 	expenses, err := ListExpenses(r.Context(), d.Pool, p.OrgID, filter)

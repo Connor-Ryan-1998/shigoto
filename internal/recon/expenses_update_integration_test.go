@@ -292,3 +292,43 @@ func TestPatchExpenseRouteAudits(t *testing.T) {
 		t.Fatalf("diff = %s", diff)
 	}
 }
+
+// TestListExpensesMissingReceiptPropertyTagged covers the pre-lodgement
+// checklist's fix link: only expenses with no receipt and at least one
+// property-tagged line match both filters.
+func TestListExpensesMissingReceiptPropertyTagged(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	p := e.Property(org)
+	repairs := categoryByName(t, e.Pool, org.ID, "Repairs & maintenance")
+	var fileID int64
+	if err := e.Pool.QueryRow(e.Ctx, `INSERT INTO files (org_id, sha256, mime, size_bytes, original_name) VALUES ($1, 'x', 'application/pdf', 1, 'r.pdf') RETURNING id`, org.ID).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(desc string, receipt *int64, property *int64) int64 {
+		exp, _, err := recon.CreateExpense(e.Ctx, e.Pool, org.ID, recon.NewExpense{
+			SpentOn: testkit.Date("2026-11-01"), Description: desc, ReceiptFileID: receipt,
+			Lines: []recon.NewExpenseLine{{CategoryID: repairs.ID, Amount: 1000}, {CategoryID: repairs.ID, Amount: 500, PropertyID: property}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return exp.ID
+	}
+	want := mk("no receipt, property", nil, &p.ID)
+	mk("receipt, property", &fileID, &p.ID)
+	mk("no receipt, no property", nil, nil)
+	mk("receipt, no property", &fileID, nil)
+
+	got, err := recon.ListExpenses(e.Ctx, e.Pool, org.ID, recon.ExpenseFilter{MissingReceipt: true, PropertyTagged: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != want || len(got[0].Lines) != 2 {
+		t.Fatalf("got %+v, want only expense %d with both lines", got, want)
+	}
+	missing, _ := recon.ListExpenses(e.Ctx, e.Pool, org.ID, recon.ExpenseFilter{MissingReceipt: true})
+	if len(missing) != 2 {
+		t.Fatalf("missing-receipt only = %d, want 2", len(missing))
+	}
+}

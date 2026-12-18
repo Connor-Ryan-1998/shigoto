@@ -80,6 +80,10 @@ type ExpenseFilter struct {
 	From, To                          *time.Time
 	CategoryID, PropertyID, ProjectID *int64
 	Unlinked                          bool
+	// MissingReceipt keeps expenses with no receipt file attached.
+	MissingReceipt bool
+	// PropertyTagged keeps expenses with at least one property-tagged line.
+	PropertyTagged bool
 }
 
 // CreateExpense validates in and inserts an expense with its lines for
@@ -359,6 +363,12 @@ func ListExpenses(ctx context.Context, q core.Querier, orgID int64, filter Expen
 	}
 	if filter.Unlinked {
 		sql += " AND e.bank_line_id IS NULL"
+	}
+	if filter.MissingReceipt {
+		sql += " AND e.receipt_file_id IS NULL"
+	}
+	if filter.PropertyTagged {
+		sql += " AND EXISTS (SELECT 1 FROM expense_lines pl WHERE pl.org_id = e.org_id AND pl.expense_id = e.id AND pl.property_id IS NOT NULL)"
 	}
 	sql += " ORDER BY e.spent_on, e.id"
 

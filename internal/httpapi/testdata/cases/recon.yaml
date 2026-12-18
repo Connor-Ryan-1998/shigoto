@@ -97,3 +97,19 @@ cases:
       body: {lines: []}
     expect: {status: 422, body: {error: "invalid input: expense must have at least one line"}}
     unchanged: [expenses, expense_lines, audit_log]
+
+  - name: expense list rejects a non-boolean missing_receipt
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/expenses?missing_receipt=maybe"}
+    expect: {status: 422, body: {error: missing_receipt must be a boolean}, exact: true}
+
+  - name: expense list rejects a non-boolean property_tagged
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/expenses?property_tagged=maybe"}
+    expect: {status: 422, body: {error: property_tagged must be a boolean}, exact: true}
+
+  - name: expense list filters to property expenses missing a receipt
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/expenses?missing_receipt=true&property_tagged=true"}
+    expect: {status: 200, body: [], exact: true}
+
