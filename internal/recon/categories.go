@@ -11,7 +11,7 @@ import (
 )
 
 // Category classifies an income or expense line, carrying a default GST
-// code the line uses unless overridden. An org's 15 default expense
+// code the line uses unless overridden. An org's 22 default expense
 // categories are seeded by core.CreateOrg (internal/core/orgs.go); from
 // there they're editable like any other category.
 type Category struct {

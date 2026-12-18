@@ -40,7 +40,7 @@ func categoryByName(t *testing.T, pool *pgxpool.Pool, orgID int64, name string) 
 	return recon.Category{}
 }
 
-// TestCreateOrgSeedsCategories covers the 15 default expense categories
+// TestCreateOrgSeedsCategories covers the 22 default expense categories
 // core.CreateOrg seeds, including the one capital category (Equipment).
 func TestCreateOrgSeedsCategories(t *testing.T) {
 	e := testkit.New(t)
@@ -51,8 +51,8 @@ func TestCreateOrgSeedsCategories(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListCategories: %v", err)
 	}
-	if len(cats) != 15 {
-		t.Fatalf("len(categories) = %d, want 15", len(cats))
+	if len(cats) != 22 {
+		t.Fatalf("len(categories) = %d, want 22", len(cats))
 	}
 	for _, c := range cats {
 		if c.Type != "expense" {
@@ -63,6 +63,32 @@ func TestCreateOrgSeedsCategories(t *testing.T) {
 		}
 		if c.Name != "Equipment" && c.Capital {
 			t.Errorf("category %q.Capital = true, want false", c.Name)
+		}
+	}
+}
+
+// TestCreateOrgSeedsRentalCategories covers the Item 21 rental categories
+// every new org gets, with their GST codes and schedule labels.
+func TestCreateOrgSeedsRentalCategories(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	want := []struct {
+		name  string
+		gst   core.GSTCode
+		label core.Item21Label
+	}{
+		{"Land tax", core.NT, core.Item21LandTax},
+		{"Cleaning", core.GST, core.Item21Cleaning},
+		{"Gardening & lawn mowing", core.GST, core.Item21Gardening},
+		{"Pest control", core.GST, core.Item21PestControl},
+		{"Stationery, phone & postage", core.GST, core.Item21Stationery},
+		{"Borrowing costs", core.INP, core.Item21Borrowing},
+		{"Advertising for tenants", core.GST, core.Item21Advertising},
+	}
+	for _, w := range want {
+		c := categoryByName(t, e.Pool, org.ID, w.name)
+		if c.DefaultGSTCode != w.gst || c.Capital || c.Item21Label == nil || *c.Item21Label != w.label {
+			t.Errorf("%s = gst %q capital %v label %v, want %q false %q", w.name, c.DefaultGSTCode, c.Capital, c.Item21Label, w.gst, w.label)
 		}
 	}
 }

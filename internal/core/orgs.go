@@ -58,7 +58,7 @@ type defaultExpenseCategory struct {
 	Item21Label Item21Label
 }
 
-// defaultExpenseCategories lists the 15 default expense categories every
+// defaultExpenseCategories lists the 22 default expense categories every
 // org gets, editable afterwards. Kept here (rather than in recon, which
 // owns the Category type) so CreateOrg can seed them without recon
 // importing core, and core importing recon, forming a cycle.
@@ -78,6 +78,13 @@ var defaultExpenseCategories = []defaultExpenseCategory{
 	{"Office & supplies", GST, false, ""},
 	{"Equipment", GST, true, ""},
 	{"Other expenses", GST, false, ""},
+	{"Land tax", NT, false, Item21LandTax},
+	{"Cleaning", GST, false, Item21Cleaning},
+	{"Gardening & lawn mowing", GST, false, Item21Gardening},
+	{"Pest control", GST, false, Item21PestControl},
+	{"Stationery, phone & postage", GST, false, Item21Stationery},
+	{"Borrowing costs", INP, false, Item21Borrowing},
+	{"Advertising for tenants", GST, false, Item21Advertising},
 }
 
 // SeedDefaultCategories inserts orgID's default expense categories,
