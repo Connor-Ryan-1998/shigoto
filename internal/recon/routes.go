@@ -123,6 +123,10 @@ func registerRoutes(mux *http.ServeMux, d module.Deps) {
 		d.Auth.RequireOrg(auth.PermReportsRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			getExpenseHandler(w, r, d)
 		})))
+	mux.Handle("PATCH /api/v1/orgs/{org}/expenses/{id}",
+		d.Auth.RequireOrg(auth.PermReconWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			patchExpenseHandler(w, r, d)
+		})))
 	mux.Handle("DELETE /api/v1/orgs/{org}/expenses/{id}",
 		d.Auth.RequireOrg(auth.PermReconWrite)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			deleteExpenseHandler(w, r, d)
@@ -741,6 +745,68 @@ func listExpensesHandler(w http.ResponseWriter, r *http.Request, d module.Deps) 
 		resp[i] = expenseToResponse(e)
 	}
 	module.WriteJSON(w, http.StatusOK, resp)
+}
+
+// expensePatchRequest is PATCH /expenses/{id}'s body: every field is
+// optional, supplier_contact_id and receipt_file_id accept null to clear
+// them, and lines (when present) replaces every line.
+type expensePatchRequest struct {
+	SpentOn           *string               `json:"spent_on"`
+	Description       *string               `json:"description"`
+	SupplierContactID OptionalID            `json:"supplier_contact_id"`
+	ReceiptFileID     OptionalID            `json:"receipt_file_id"`
+	Lines             *[]expenseLineRequest `json:"lines"`
+}
+
+func (body expensePatchRequest) toPatch() (ExpensePatch, error) {
+	p := ExpensePatch{Description: body.Description, SupplierContactID: body.SupplierContactID, ReceiptFileID: body.ReceiptFileID}
+	if body.SpentOn != nil {
+		t, err := parseDate(*body.SpentOn)
+		if err != nil {
+			return ExpensePatch{}, fmt.Errorf("%w: spent_on must be YYYY-MM-DD", core.ErrInvalidInput)
+		}
+		p.SpentOn = &t
+	}
+	if body.Lines != nil {
+		lines, err := toNewExpenseLines(*body.Lines)
+		if err != nil {
+			return ExpensePatch{}, err
+		}
+		p.Lines = &lines
+	}
+	return p, nil
+}
+
+func patchExpenseHandler(w http.ResponseWriter, r *http.Request, d module.Deps) {
+	id, ok := module.PathID(r)
+	if !ok {
+		module.WriteError(w, http.StatusNotFound, "not found")
+		return
+	}
+	var body expensePatchRequest
+	if err := module.ReadJSON(r, &body); err != nil {
+		module.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	patch, err := body.toPatch()
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	p := auth.From(r.Context())
+	ctx := billing.WithActor(r.Context(), p.UserID)
+	var updated Expense
+	var warnings []string
+	err = module.RunInTx(ctx, d.Pool, func(tx pgx.Tx) error {
+		var err error
+		updated, warnings, err = UpdateExpense(ctx, tx, p.OrgID, id, patch)
+		return err
+	})
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	module.WriteJSON(w, http.StatusOK, createExpenseResponse{expenseResponse: expenseToResponse(updated), Warnings: warnings})
 }
 
 func deleteExpenseHandler(w http.ResponseWriter, r *http.Request, d module.Deps) {

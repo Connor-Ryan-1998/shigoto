@@ -1,9 +1,15 @@
 # Reconciliation routes: a bank account takes exactly one mapping style,
 # either a named preset or an explicit CSV mapping.
 seed:
-  orgs: [acme]
+  orgs: [acme, foreign]
   users:
     owner: {org: acme, role: owner}
+    tenant: {org: acme, role: tenant, contact: c_tenant}
+  contacts:
+    c_tenant: {org: acme, kind: tenant, name: Tina}
+  expenses:
+    exp_plumber: {org: acme, category: "Repairs & maintenance", amount: 10000}
+    exp_foreign: {org: foreign, category: "Repairs & maintenance", amount: 5000}
 
 cases:
   - name: bank account rejects both a preset and a CSV mapping
@@ -37,3 +43,57 @@ cases:
     expect:
       status: 201
       body: {name: Everyday}
+
+  - name: owner edits an expense's description
+    as: owner
+    isolate: true
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_plumber}"
+      body: {description: Plumber - burst pipe}
+    expect: {status: 200, body: {description: Plumber - burst pipe, total: 10000, warnings: []}}
+
+  - name: expense edit cannot reach another org's expense
+    as: owner
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_foreign}"
+      body: {description: Hijack}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [expenses, expense_lines, audit_log]
+
+  - name: tenant cannot edit expenses
+    as: tenant
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_plumber}"
+      body: {description: Hijack}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+    unchanged: [expenses, expense_lines, audit_log]
+
+  - name: expense edit rejects a malformed body
+    as: owner
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_plumber}"
+      body: {description: 7}
+    expect: {status: 400, body: {error: invalid request body}, exact: true}
+    unchanged: [expenses, expense_lines, audit_log]
+
+  - name: expense edit rejects a bad date
+    as: owner
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_plumber}"
+      body: {spent_on: "01/11/2026"}
+    expect: {status: 422, body: {error: "invalid input: spent_on must be YYYY-MM-DD"}}
+    unchanged: [expenses, expense_lines, audit_log]
+
+  - name: expense edit rejects removing every line
+    as: owner
+    request:
+      method: PATCH
+      path: "/api/v1/orgs/acme/expenses/{exp_plumber}"
+      body: {lines: []}
+    expect: {status: 422, body: {error: "invalid input: expense must have at least one line"}}
+    unchanged: [expenses, expense_lines, audit_log]

@@ -20,6 +20,7 @@ import (
 	"shigoto/internal/llm/llmtest"
 	"shigoto/internal/property"
 	"shigoto/internal/quotes"
+	"shigoto/internal/recon"
 	"shigoto/internal/storage"
 	"shigoto/internal/testkit"
 )
@@ -305,6 +306,7 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 	}
 	seedClientPortal(t, e, s, orgs, ids, users, store)
 	seedQuotes(t, e, s, orgs, ids, store)
+	seedExpenses(t, e, s, orgs, ids)
 	for _, name := range sortedKeys(s.Invites) {
 		inv := s.Invites[name]
 		var opts []testkit.InviteOption
@@ -533,5 +535,27 @@ func seedQuotes(t *testing.T, e *testkit.Env, s casefile.Seed, orgs map[string]c
 		if _, err := pool.Exec(ctx, `UPDATE quotes SET status = $1 WHERE id = $2`, sq.Status, q.ID); err != nil {
 			t.Fatalf("quotes.%s: status: %v", name, err)
 		}
+	}
+}
+
+// seedExpenses creates the seed expenses: one line each, in the named
+// default category, spent on 2026-11-01.
+func seedExpenses(t *testing.T, e *testkit.Env, s casefile.Seed, orgs map[string]core.Org, ids map[string]int64) {
+	t.Helper()
+	for _, name := range sortedKeys(s.Expenses) {
+		sx := s.Expenses[name]
+		org := orgs[sx.Org]
+		var categoryID int64
+		if err := e.Pool.QueryRow(e.Ctx, `SELECT id FROM categories WHERE org_id = $1 AND name = $2`, org.ID, sx.Category).Scan(&categoryID); err != nil {
+			t.Fatalf("expenses.%s: category %q: %v", name, sx.Category, err)
+		}
+		exp, _, err := recon.CreateExpense(e.Ctx, e.Pool, org.ID, recon.NewExpense{
+			SpentOn: testkit.Date("2026-11-01"), Description: name,
+			Lines: []recon.NewExpenseLine{{CategoryID: categoryID, Amount: core.Cents(sx.Amount)}},
+		})
+		if err != nil {
+			t.Fatalf("expenses.%s: %v", name, err)
+		}
+		ids[name] = exp.ID
 	}
 }

@@ -69,7 +69,8 @@ cases:
   `strata_schemes` (optional `positions`), `strata_documents` (a generated
   PDF on a seeded scheme; optional `type`, `title`, `date`, `pages`,
   `status`), `strata_assets` (`scheme`, `description`, `cost`, `life`,
-  `next_due_fy`), `strata_forecasts` (keyed by scheme; `opening`, `as_at`,
+  `next_due_fy`), `expenses` (one line in a named default category:
+  `org`, `category`, `amount`; spent 2026-11-01), `strata_forecasts` (keyed by scheme; `opening`, `as_at`,
   `method`), `properties` (optional `strata_scheme` link), `leases`,
   `projects`, `tasks`, `quotes` (one GST-free labour line; optional
   `project`, `title`, `status`, `valid_until`), `invites`, `settings`, and `assistant: {reply: ...}`

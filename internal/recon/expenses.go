@@ -2,6 +2,7 @@ package recon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -90,55 +91,104 @@ func CreateExpense(ctx context.Context, q core.Querier, orgID int64, in NewExpen
 	if len(in.Lines) == 0 {
 		return Expense{}, nil, fmt.Errorf("%w: expense must have at least one line", core.ErrInvalidInput)
 	}
-	if in.Description == "" {
-		return Expense{}, nil, fmt.Errorf("%w: description is required", core.ErrInvalidInput)
-	}
-	if in.SpentOn.IsZero() {
-		return Expense{}, nil, fmt.Errorf("%w: spent_on is required", core.ErrInvalidInput)
+	if err := validateExpenseHeader(ctx, q, orgID, in.Description, in.SpentOn, in.SupplierContactID, in.ReceiptFileID); err != nil {
+		return Expense{}, nil, err
 	}
 
-	if in.SupplierContactID != nil {
-		if _, err := core.GetContact(ctx, q, orgID, *in.SupplierContactID); err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return Expense{}, nil, fmt.Errorf("%w: supplier_contact_id not found", core.ErrInvalidInput)
-			}
-			return Expense{}, nil, err
-		}
-	}
-	if in.ReceiptFileID != nil {
-		if _, err := core.GetFile(ctx, q, orgID, *in.ReceiptFileID); err != nil {
-			if errors.Is(err, core.ErrNotFound) {
-				return Expense{}, nil, fmt.Errorf("%w: receipt_file_id not found", core.ErrInvalidInput)
-			}
-			return Expense{}, nil, err
-		}
-	}
-
-	settings, err := core.GetSettings(ctx, q, orgID)
+	resolved, warnings, err := resolveExpenseLines(ctx, q, orgID, in.Lines)
 	if err != nil {
 		return Expense{}, nil, err
 	}
 
+	exp := Expense{
+		OrgID: orgID, SpentOn: in.SpentOn, SupplierContactID: in.SupplierContactID,
+		Description: in.Description, ReceiptFileID: in.ReceiptFileID,
+	}
+	if err := q.QueryRow(ctx, `
+		INSERT INTO expenses (org_id, spent_on, supplier_contact_id, description, receipt_file_id)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, created_at`,
+		orgID, in.SpentOn, in.SupplierContactID, in.Description, in.ReceiptFileID,
+	).Scan(&exp.ID, &exp.CreatedAt); err != nil {
+		return Expense{}, nil, err
+	}
+
+	if exp.Lines, err = insertExpenseLines(ctx, q, orgID, exp.ID, resolved); err != nil {
+		return Expense{}, nil, err
+	}
+
+	if warnings == nil {
+		warnings = []string{}
+	}
+	return exp, warnings, nil
+}
+
+// validateExpenseHeader checks an expense's header fields for orgID: a
+// non-empty description and spent_on, and a supplier contact and receipt
+// file (when set) that belong to orgID. It returns core.ErrInvalidInput
+// otherwise.
+func validateExpenseHeader(ctx context.Context, q core.Querier, orgID int64, description string, spentOn time.Time, supplierID, receiptID *int64) error {
+	if description == "" {
+		return fmt.Errorf("%w: description is required", core.ErrInvalidInput)
+	}
+	if spentOn.IsZero() {
+		return fmt.Errorf("%w: spent_on is required", core.ErrInvalidInput)
+	}
+
+	if supplierID != nil {
+		if _, err := core.GetContact(ctx, q, orgID, *supplierID); err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				return fmt.Errorf("%w: supplier_contact_id not found", core.ErrInvalidInput)
+			}
+			return err
+		}
+	}
+	if receiptID != nil {
+		if _, err := core.GetFile(ctx, q, orgID, *receiptID); err != nil {
+			if errors.Is(err, core.ErrNotFound) {
+				return fmt.Errorf("%w: receipt_file_id not found", core.ErrInvalidInput)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// resolveExpenseLines validates lines for orgID and resolves each one's GST
+// code and amount: the category's default or the caller's override, forced
+// to INP on a residential property, with GST calculated only for a
+// GST-registered org. It returns the residential warning (once) when any
+// line was forced. It returns core.ErrInvalidInput if lines is empty or any
+// referenced category, property or project doesn't belong to orgID.
+func resolveExpenseLines(ctx context.Context, q core.Querier, orgID int64, lines []NewExpenseLine) ([]ExpenseLine, []string, error) {
+	if len(lines) == 0 {
+		return nil, nil, fmt.Errorf("%w: expense must have at least one line", core.ErrInvalidInput)
+	}
+	settings, err := core.GetSettings(ctx, q, orgID)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	var warnings []string
 	var anyResidential bool
-	resolved := make([]ExpenseLine, len(in.Lines))
-	for i, l := range in.Lines {
+	resolved := make([]ExpenseLine, len(lines))
+	for i, l := range lines {
 		if l.Amount <= 0 || int64(l.Amount) > maxExpenseLineAmount {
-			return Expense{}, nil, fmt.Errorf("%w: line %d: amount must be from 1 to %d", core.ErrInvalidInput, i, maxExpenseLineAmount)
+			return nil, nil, fmt.Errorf("%w: line %d: amount must be from 1 to %d", core.ErrInvalidInput, i, maxExpenseLineAmount)
 		}
 		if l.PropertyID != nil && l.ProjectID != nil {
-			return Expense{}, nil, fmt.Errorf("%w: line %d: set at most one of property_id or project_id", core.ErrInvalidInput, i)
+			return nil, nil, fmt.Errorf("%w: line %d: set at most one of property_id or project_id", core.ErrInvalidInput, i)
 		}
 
 		cat, err := GetCategory(ctx, q, orgID, l.CategoryID)
 		if err != nil {
 			if errors.Is(err, core.ErrNotFound) {
-				return Expense{}, nil, fmt.Errorf("%w: line %d: category_id not found", core.ErrInvalidInput, i)
+				return nil, nil, fmt.Errorf("%w: line %d: category_id not found", core.ErrInvalidInput, i)
 			}
-			return Expense{}, nil, err
+			return nil, nil, err
 		}
 		if cat.Type != "expense" {
-			return Expense{}, nil, fmt.Errorf("%w: line %d: category_id must be an expense category", core.ErrInvalidInput, i)
+			return nil, nil, fmt.Errorf("%w: line %d: category_id must be an expense category", core.ErrInvalidInput, i)
 		}
 
 		var residential bool
@@ -146,18 +196,18 @@ func CreateExpense(ctx context.Context, q core.Querier, orgID int64, in NewExpen
 			prop, err := property.GetProperty(ctx, q, orgID, *l.PropertyID)
 			if err != nil {
 				if errors.Is(err, core.ErrNotFound) {
-					return Expense{}, nil, fmt.Errorf("%w: line %d: property_id not found", core.ErrInvalidInput, i)
+					return nil, nil, fmt.Errorf("%w: line %d: property_id not found", core.ErrInvalidInput, i)
 				}
-				return Expense{}, nil, err
+				return nil, nil, err
 			}
 			residential = prop.Residential
 		}
 		if l.ProjectID != nil {
 			if _, err := timesheets.GetProject(ctx, q, orgID, *l.ProjectID); err != nil {
 				if errors.Is(err, core.ErrNotFound) {
-					return Expense{}, nil, fmt.Errorf("%w: line %d: project_id not found", core.ErrInvalidInput, i)
+					return nil, nil, fmt.Errorf("%w: line %d: project_id not found", core.ErrInvalidInput, i)
 				}
-				return Expense{}, nil, err
+				return nil, nil, err
 			}
 		}
 
@@ -167,7 +217,7 @@ func CreateExpense(ctx context.Context, q core.Querier, orgID int64, in NewExpen
 		}
 		if code != "" {
 			if _, err := core.ParseGSTCode(string(code)); err != nil {
-				return Expense{}, nil, fmt.Errorf("%w: line %d: %v", core.ErrInvalidInput, i, err)
+				return nil, nil, fmt.Errorf("%w: line %d: %v", core.ErrInvalidInput, i, err)
 			}
 		}
 		if residential {
@@ -175,7 +225,7 @@ func CreateExpense(ctx context.Context, q core.Querier, orgID int64, in NewExpen
 			anyResidential = true
 		}
 		if code == "" {
-			return Expense{}, nil, fmt.Errorf("%w: line %d: gst_code required; category has no default", core.ErrInvalidInput, i)
+			return nil, nil, fmt.Errorf("%w: line %d: gst_code required; category has no default", core.ErrInvalidInput, i)
 		}
 
 		var gstAmount core.Cents
@@ -195,37 +245,28 @@ func CreateExpense(ctx context.Context, q core.Querier, orgID int64, in NewExpen
 		warnings = append(warnings, residentialGSTWarning)
 	}
 
-	exp := Expense{
-		OrgID: orgID, SpentOn: in.SpentOn, SupplierContactID: in.SupplierContactID,
-		Description: in.Description, ReceiptFileID: in.ReceiptFileID,
-	}
-	if err := q.QueryRow(ctx, `
-		INSERT INTO expenses (org_id, spent_on, supplier_contact_id, description, receipt_file_id)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at`,
-		orgID, in.SpentOn, in.SupplierContactID, in.Description, in.ReceiptFileID,
-	).Scan(&exp.ID, &exp.CreatedAt); err != nil {
-		return Expense{}, nil, err
-	}
+	return resolved, warnings, nil
+}
 
+// insertExpenseLines stores resolved as expenseID's lines, returning them
+// with their new IDs.
+func insertExpenseLines(ctx context.Context, q core.Querier, orgID, expenseID int64, resolved []ExpenseLine) ([]ExpenseLine, error) {
+	out := make([]ExpenseLine, 0, len(resolved))
 	for _, l := range resolved {
 		l.OrgID = orgID
-		l.ExpenseID = exp.ID
+		l.ExpenseID = expenseID
 		if err := q.QueryRow(ctx, `
 			INSERT INTO expense_lines (org_id, expense_id, category_id, amount, gst_code, gst_amount, property_id, project_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			RETURNING id`,
-			orgID, exp.ID, l.CategoryID, int64(l.Amount), string(l.GSTCode), int64(l.GSTAmount), l.PropertyID, l.ProjectID,
+			orgID, expenseID, l.CategoryID, int64(l.Amount), string(l.GSTCode), int64(l.GSTAmount), l.PropertyID, l.ProjectID,
 		).Scan(&l.ID); err != nil {
-			return Expense{}, nil, err
+			return nil, err
 		}
-		exp.Lines = append(exp.Lines, l)
+		out = append(out, l)
 	}
 
-	if warnings == nil {
-		warnings = []string{}
-	}
-	return exp, warnings, nil
+	return out, nil
 }
 
 const expenseColumns = `id, org_id, spent_on, supplier_contact_id, description, receipt_file_id, bank_line_id, created_at`
@@ -396,4 +437,151 @@ func DeleteExpense(ctx context.Context, q core.Querier, orgID, id int64) error {
 	return core.Audit(ctx, q, orgID, billing.ActorFrom(ctx), "expense", id, "delete", map[string]any{
 		"spent_on": exp.SpentOn.Format("2006-01-02"), "description": exp.Description, "lines": lines,
 	})
+}
+
+// matchedTotalConflict is the 409 for changing a bank-matched expense's
+// total, which would no longer equal its bank line.
+const matchedTotalConflict = "expense is linked to a bank line; unmatch the line first to change amounts"
+
+// OptionalID is a nullable ID field in a partial update: Set is false when
+// the field was absent (keep the stored value), and true with a nil Value
+// when it was explicitly null (clear it).
+type OptionalID struct {
+	Set   bool
+	Value *int64
+}
+
+// UnmarshalJSON records that the field was present, accepting null or an
+// integer.
+func (o *OptionalID) UnmarshalJSON(data []byte) error {
+	o.Set = true
+	if string(data) == "null" {
+		o.Value = nil
+		return nil
+	}
+	var v int64
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	o.Value = &v
+	return nil
+}
+
+// ExpensePatch is the input to UpdateExpense. A nil pointer (or unset
+// OptionalID) keeps the stored value. Lines, when non-nil, replaces every
+// line of the expense.
+type ExpensePatch struct {
+	SpentOn           *time.Time
+	Description       *string
+	SupplierContactID OptionalID
+	ReceiptFileID     OptionalID
+	Lines             *[]NewExpenseLine
+}
+
+// UpdateExpense applies p to orgID's expense id, re-validating every field
+// with CreateExpense's rules, and audits the before/after with
+// billing.ActorFrom(ctx) as the actor. The expense row is locked FOR UPDATE
+// first, as DeleteExpense does. A bank-matched expense may be edited -
+// including re-splitting its lines - only if its total stays equal to its
+// bank line's; a Stripe payout fee expense can't be edited at all. It
+// returns core.ErrNotFound if no such expense exists in that org,
+// core.ErrInvalidInput for invalid fields, and core.ErrInvalidState (409,
+// with a core.PublicError message) for the two conflicts.
+func UpdateExpense(ctx context.Context, q core.Querier, orgID, id int64, p ExpensePatch) (Expense, []string, error) {
+	var bankLineID *int64
+	err := q.QueryRow(ctx, `SELECT bank_line_id FROM expenses WHERE org_id = $1 AND id = $2 FOR UPDATE`, orgID, id).Scan(&bankLineID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Expense{}, nil, core.ErrNotFound
+	}
+	if err != nil {
+		return Expense{}, nil, err
+	}
+	var isFeeExpense bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM payouts WHERE org_id = $1 AND fee_expense_id = $2)`, orgID, id).Scan(&isFeeExpense); err != nil {
+		return Expense{}, nil, err
+	}
+	if isFeeExpense {
+		return Expense{}, nil, &core.PublicError{Err: core.ErrInvalidState, Msg: "this is a Stripe payout fee; unmatch the payout instead"}
+	}
+
+	before, err := GetExpense(ctx, q, orgID, id)
+	if err != nil {
+		return Expense{}, nil, err
+	}
+	after := before
+	if p.SpentOn != nil {
+		after.SpentOn = *p.SpentOn
+	}
+	if p.Description != nil {
+		after.Description = *p.Description
+	}
+	if p.SupplierContactID.Set {
+		after.SupplierContactID = p.SupplierContactID.Value
+	}
+	if p.ReceiptFileID.Set {
+		after.ReceiptFileID = p.ReceiptFileID.Value
+	}
+	if err := validateExpenseHeader(ctx, q, orgID, after.Description, after.SpentOn, after.SupplierContactID, after.ReceiptFileID); err != nil {
+		return Expense{}, nil, err
+	}
+
+	warnings := []string{}
+	if p.Lines != nil {
+		resolved, w, err := resolveExpenseLines(ctx, q, orgID, *p.Lines)
+		if err != nil {
+			return Expense{}, nil, err
+		}
+		if bankLineID != nil && linesTotal(resolved) != linesTotal(before.Lines) {
+			return Expense{}, nil, &core.PublicError{Err: core.ErrInvalidState, Msg: matchedTotalConflict}
+		}
+		if w != nil {
+			warnings = w
+		}
+		if _, err := q.Exec(ctx, `DELETE FROM expense_lines WHERE org_id = $1 AND expense_id = $2`, orgID, id); err != nil {
+			return Expense{}, nil, err
+		}
+		if after.Lines, err = insertExpenseLines(ctx, q, orgID, id, resolved); err != nil {
+			return Expense{}, nil, err
+		}
+	}
+
+	if _, err := q.Exec(ctx, `
+		UPDATE expenses SET spent_on = $3, description = $4, supplier_contact_id = $5, receipt_file_id = $6
+		WHERE org_id = $1 AND id = $2`,
+		orgID, id, after.SpentOn, after.Description, after.SupplierContactID, after.ReceiptFileID,
+	); err != nil {
+		return Expense{}, nil, err
+	}
+
+	if err := core.Audit(ctx, q, orgID, billing.ActorFrom(ctx), "expense", id, "update", map[string]any{
+		"before": expenseAuditState(before), "after": expenseAuditState(after),
+	}); err != nil {
+		return Expense{}, nil, err
+	}
+	return after, warnings, nil
+}
+
+func linesTotal(lines []ExpenseLine) core.Cents {
+	var total core.Cents
+	for _, l := range lines {
+		total += l.Amount
+	}
+	return total
+}
+
+// expenseAuditState is the audited shape of an expense in an update diff.
+func expenseAuditState(e Expense) map[string]any {
+	lines := make([]map[string]any, len(e.Lines))
+	for i, l := range e.Lines {
+		lines[i] = map[string]any{
+			"category_id": l.CategoryID, "amount": int64(l.Amount),
+			"gst_code": string(l.GSTCode), "gst_amount": int64(l.GSTAmount),
+			"property_id": l.PropertyID, "project_id": l.ProjectID,
+		}
+	}
+	return map[string]any{
+		"spent_on": e.SpentOn.Format("2006-01-02"), "description": e.Description,
+		"supplier_contact_id": e.SupplierContactID, "receipt_file_id": e.ReceiptFileID,
+		"lines": lines,
+	}
 }

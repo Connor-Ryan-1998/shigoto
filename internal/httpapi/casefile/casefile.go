@@ -73,6 +73,8 @@ type Seed struct {
 	Documents map[string]SeedDocument      `yaml:"documents"`
 	// Quotes are seeded after projects and client documents.
 	Quotes map[string]SeedQuote `yaml:"quotes"`
+	// Expenses are single-line expenses in a default category.
+	Expenses map[string]SeedExpense `yaml:"expenses"`
 	// Assistant, when set, configures the strata assistant against a
 	// scripted model that answers every request with Reply.
 	Assistant *SeedAssistant `yaml:"assistant"`
@@ -118,6 +120,14 @@ type SeedQuote struct {
 	Title      string `yaml:"title"`
 	Status     string `yaml:"status"`
 	ValidUntil string `yaml:"valid_until"`
+}
+
+// SeedExpense is a single-line expense in Org, spent on 2026-11-01, in the
+// org's default expense category named Category, for Amount cents.
+type SeedExpense struct {
+	Org      string `yaml:"org"`
+	Category string `yaml:"category"`
+	Amount   int64  `yaml:"amount"`
 }
 
 // SeedUser is a member of Org with Role. Contact (a seed contact name in
@@ -412,6 +422,7 @@ func (s Seed) seedNames() map[string]string {
 	add("checklist", sortedKeys(s.Checklist))
 	add("documents", sortedKeys(s.Documents))
 	add("quotes", sortedKeys(s.Quotes))
+	add("expenses", sortedKeys(s.Expenses))
 	return names
 }
 
@@ -468,6 +479,7 @@ func (f File) Validate() error {
 		{"checklist", sortedKeys(s.Checklist)},
 		{"documents", sortedKeys(s.Documents)},
 		{"quotes", sortedKeys(s.Quotes)},
+		{"expenses", sortedKeys(s.Expenses)},
 	} {
 		for _, k := range group.keys {
 			if prev, dup := seen[k]; dup {
@@ -561,6 +573,17 @@ func (f File) Validate() error {
 		checkContact(where, "contact", it.Contact, it.Org)
 		if strings.TrimSpace(it.Action) == "" {
 			seedErr("%s: action is required", where)
+		}
+	}
+	for _, name := range sortedKeys(s.Expenses) {
+		x := s.Expenses[name]
+		where := "expenses." + name
+		checkOrg(where, x.Org)
+		if strings.TrimSpace(x.Category) == "" {
+			seedErr("%s: category is required", where)
+		}
+		if x.Amount <= 0 {
+			seedErr("%s: amount must be positive", where)
 		}
 	}
 	for _, name := range sortedKeys(s.Quotes) {
