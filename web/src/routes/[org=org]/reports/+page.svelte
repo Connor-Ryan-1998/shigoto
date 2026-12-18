@@ -8,6 +8,7 @@
 	import Button from '../../../lib/components/Button.svelte';
 	import { session } from '../../../lib/session.svelte';
 	import Item21MappingDialog from '../../../lib/modules/property/Item21MappingDialog.svelte';
+	import LodgementChecklist from '../../../lib/modules/property/LodgementChecklist.svelte';
 	import { fyOptions } from '../../../lib/modules/property/fy';
 
 	type PnLGroup = {
@@ -285,6 +286,11 @@
 			</select>
 		</Field>
 	</FilterBar>
+	<section class="my-4 rounded-box border border-base-300 p-4" aria-labelledby="lodgement-checklist">
+		<h3 id="lodgement-checklist" class="mb-1 font-semibold">Pre-lodgement checklist</h3>
+		<p class="mb-3 text-sm text-base-content/70">Everything still open for the whole organisation in the chosen financial year. Resolve blockers before sending figures to your accountant.</p>
+		<LodgementChecklist {org} fy={rentalFY} />
+	</section>
 	<p class="my-3 flex flex-wrap gap-4">
 		<a class="link link-primary" href={`/${org}/reports/rental?kind=item21&${rentalQuery}`}>Item 21 view</a>
 		<a class="link link-primary" href={`/api/v1/orgs/${org}/rental-reports/item21?${rentalQuery}&format=csv`} download>Item 21 CSV</a>

@@ -31,6 +31,7 @@ describe('rental report view', () => {
 		expect(within(table).getByRole('row', { name: /Net rent/ }).textContent).toContain('$16,070.00');
 		expect(screen.getByRole('button', { name: 'Print' })).toBeTruthy();
 		expect(screen.getByRole('link', { name: 'Download CSV' }).getAttribute('href')).toBe('/api/v1/orgs/acme/rental-reports/item21?fy=2027&property_id=3&format=csv');
+		expect(screen.getByRole('link', { name: 'Pre-lodgement checklist' }).getAttribute('href')).toBe('/acme/reports#lodgement-checklist');
 	});
 
 	it('lists the accountant detail sections', async () => {

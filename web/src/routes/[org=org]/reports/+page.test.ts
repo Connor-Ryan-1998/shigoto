@@ -45,6 +45,12 @@ function route(path: string) {
   if (path.includes("/reports/pnl?")) return Promise.resolve(PNL);
   if (path.includes("/reports/bas?")) return Promise.resolve(BAS);
   if (path.includes("/reports/bas/detail?")) return Promise.resolve(DETAIL);
+  if (path.includes("/rental-reports/checklist?")) {
+    const fy = Number(new URLSearchParams(path.split("?")[1]).get("fy"));
+    return Promise.resolve({ fy, from: `${fy - 1}-07-01`, to: `${fy}-06-30`, checks: [
+      { check: "unmatched_bank_lines", title: "Bank lines not reconciled", severity: "blocker", status: "pass", count: 0, items: [] },
+    ] });
+  }
   return Promise.reject(new Error("unexpected " + path));
 }
 
@@ -116,6 +122,7 @@ describe("reports page", () => {
     render(Page);
     await screen.findByText("Net");
     expect(screen.queryByRole("heading", { name: "Rental property tax" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pre-lodgement checklist" })).toBeNull();
   });
 
   it("links rental reports for the chosen year and property", async () => {
@@ -139,5 +146,23 @@ describe("reports page", () => {
       "/api/v1/orgs/acme/rental-reports/accountant?fy=2027&property_id=3&format=csv",
     );
     expect(screen.getByRole("button", { name: "Item 21 labels" })).toBeTruthy();
+  });
+
+  it("shows the pre-lodgement checklist for the chosen year", async () => {
+    signIn();
+    session.setModules(["property", "reconciliation"]);
+    apiMock.mockImplementation((_m: string, p: string) =>
+      p.endsWith("/properties") ? Promise.resolve([]) : route(p),
+    );
+    render(Page);
+    const heading = await screen.findByRole("heading", { name: "Pre-lodgement checklist" });
+    expect(heading.id).toBe("lodgement-checklist");
+    expect(await screen.findByText("Nothing left to resolve for FY2027.")).toBeTruthy();
+    const fy = screen.getByLabelText("Financial year") as HTMLSelectElement;
+    fy.value = "2026";
+    fy.dispatchEvent(new Event("change"));
+    expect(await screen.findByText("Nothing left to resolve for FY2026.")).toBeTruthy();
+    const paths = apiMock.mock.calls.map((c) => c[1] as string);
+    expect(paths).toContain("/api/v1/orgs/acme/rental-reports/checklist?fy=2026");
   });
 });

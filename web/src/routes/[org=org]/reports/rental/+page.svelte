@@ -68,6 +68,7 @@
 <PageHeader {title} back={{ href: `/${org}/reports`, label: 'Back to reports' }}>
 	{#snippet actions()}
 		<div class="flex gap-2 print:hidden">
+			<a class="btn btn-ghost" href={`/${org}/reports#lodgement-checklist`}>Pre-lodgement checklist</a>
 			<a class="btn btn-outline" href={`/api/v1/orgs/${org}/rental-reports/${kind}?${query}&format=csv`} download>Download CSV</a>
 			<Button onclick={() => window.print()}>Print</Button>
 		</div>

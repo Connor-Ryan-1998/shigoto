@@ -237,6 +237,19 @@ test('property details persist and reach the Item 21 report', async ({ page }) =
 	await expect(page.getByRole('table', { name: 'Details cottage' })).toContainText('Net rent');
 });
 
+test('pre-lodgement checklist flags an unreconciled bank line and links to it', async ({ page }) => {
+	const account = await api<{ id: number }>(page.request, 'POST', '/bank-accounts', { name: 'Checklist account', csv_mapping: { has_header: true, date_column: 0, date_format: '2006-01-02', amount_column: 1, description_column: 2 } });
+	const imported = await page.request.post(`${base}${apiBase}/bank-accounts/${account.id}/imports`, { headers: { 'X-Shigoto-CSRF': '1' }, multipart: { file: { name: 'debit.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date,Amount,Description\n${today},-42.00,Checklist debit\n`) } } });
+	expect(imported.ok(), await imported.text()).toBeTruthy();
+	await page.goto(`${base}/finance/reports`);
+	const row = page.getByRole('row').filter({ hasText: 'Bank lines not reconciled' });
+	await expect(row).toContainText('Blocker');
+	await expect(row).toContainText('Checklist debit');
+	await row.getByRole('link', { name: /^Review \d+$/ }).click();
+	await expect(page).toHaveURL(/\/finance\/reconciliation\?status=unmatched&from=/);
+	await expect(page.getByRole('row').filter({ hasText: 'Checklist debit' })).toBeVisible();
+});
+
 test('bank credit pays an invoice and reaches report and CSV', async ({ page }) => {
 	const contacts = await api<Contact[]>(page.request, 'GET', '/contacts');
 	const client = contacts.find((c) => c.kind === 'client')!;
