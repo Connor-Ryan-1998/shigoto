@@ -23,6 +23,11 @@ cases:
     request: {method: GET, path: /api/v1/orgs/acme/cash-flow}
     expect: {status: 404, body: {error: not found}, exact: true}
 
+  - name: the pre-lodgement checklist is gone when property is disabled
+    as: owner
+    request: {method: GET, path: "/api/v1/orgs/acme/rental-reports/checklist?fy=2027"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
   - name: property routes are gone when property is disabled
     as: owner
     request: {method: GET, path: /api/v1/orgs/acme/properties}

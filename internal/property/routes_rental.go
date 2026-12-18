@@ -19,6 +19,10 @@ func registerRentalRoutes(mux *http.ServeMux, d module.Deps) {
 		d.Auth.RequireOrg(auth.PermPropertyRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			billsHandler(w, r, d)
 		})))
+	mux.Handle("GET /api/v1/orgs/{org}/rental-reports/checklist",
+		d.Auth.RequireOrg(auth.PermReportsRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			checklistHandler(w, r, d)
+		})))
 	mux.Handle("GET /api/v1/orgs/{org}/rental-reports/{kind}",
 		d.Auth.RequireOrg(auth.PermReportsRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rentalReportHandler(w, r, d)
@@ -187,6 +191,35 @@ func accountantJSON(rp rentalProperty, res Item21Result, fy int) accountantPrope
 		}
 	}
 	return out
+}
+
+// checklistHandler serves the org-wide pre-lodgement checklist for ?fy=.
+// Checks that need reconciliation report "unavailable" when that module is
+// switched off.
+func checklistHandler(w http.ResponseWriter, r *http.Request, d module.Deps) {
+	fy, ok := parseFY(w, r)
+	if !ok {
+		return
+	}
+	orgID := auth.From(r.Context()).OrgID
+	month, err := reports.OrgFYStartMonth(r.Context(), d.Pool, orgID)
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	from, to, err := reports.FinancialYear(fy, month)
+	if err != nil {
+		module.WriteError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	checks, err := Checklist(r.Context(), d.Pool, orgID, fy, d.Cfg.Modules["reconciliation"])
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
+	module.WriteJSON(w, http.StatusOK, map[string]any{
+		"fy": fy, "from": from.Format(dateLayout), "to": to.Format(dateLayout), "checks": checks,
+	})
 }
 
 func rentalReportHandler(w http.ResponseWriter, r *http.Request, d module.Deps) {

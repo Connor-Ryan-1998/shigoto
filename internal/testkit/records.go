@@ -588,3 +588,37 @@ func (e *Env) StrataDocument(store storage.Store, org core.Org, schemeID int64, 
 	}
 	return d
 }
+
+// --- bank lines ---
+
+// BankLine inserts an unmatched bank line of amount (negative for a debit)
+// posted on postedOn into org's "Test account" (created on first use),
+// bypassing CSV import, and returns its ID.
+func (e *Env) BankLine(org core.Org, postedOn time.Time, amount core.Cents) int64 {
+	e.T.Helper()
+	var accountID int64
+	if err := e.Pool.QueryRow(e.Ctx, `
+		INSERT INTO bank_accounts (org_id, name, csv_mapping)
+		VALUES ($1, 'Test account', '{"has_header":false,"date_column":0,"date_format":"02/01/2006","amount_column":1,"description_column":2}')
+		ON CONFLICT (org_id, name) DO UPDATE SET name = EXCLUDED.name
+		RETURNING id`, org.ID).Scan(&accountID); err != nil {
+		e.T.Fatalf("bank account for %s: %v", org.Slug, err)
+		return 0
+	}
+	var importID, id int64
+	if err := e.Pool.QueryRow(e.Ctx, `
+		INSERT INTO bank_imports (org_id, bank_account_id, file_sha256, rows_total, rows_new)
+		VALUES ($1, $2, decode(md5(random()::text || clock_timestamp()::text), 'hex'), 1, 1) RETURNING id`, org.ID, accountID).Scan(&importID); err != nil {
+		e.T.Fatalf("bank import: %v", err)
+		return 0
+	}
+	if err := e.Pool.QueryRow(e.Ctx, `
+		INSERT INTO bank_lines (org_id, bank_account_id, import_id, posted_on, amount, description, dedupe_key)
+		VALUES ($1, $2, $3, $4, $5, 'Test line', decode(md5(random()::text || clock_timestamp()::text), 'hex')) RETURNING id`,
+		org.ID, accountID, importID, postedOn, int64(amount),
+	).Scan(&id); err != nil {
+		e.T.Fatalf("bank line: %v", err)
+		return 0
+	}
+	return id
+}
