@@ -457,3 +457,18 @@ count as Sundry with a warning. Expense lines in `capital` categories are never
 deductions: claim them through depreciation items, which feed Capital
 allowances (plant and equipment) or Capital works deductions. Amounts assume
 100% ownership.
+
+The pre-lodgement checklist at the top of that section
+(`GET /rental-reports/checklist?fy=`) lists, for the whole organisation,
+everything still open for the year: unreconciled bank lines and rent periods
+never invoiced (blockers), then rent still owing, property expenses without a
+receipt, categories with no Item 21 label, leased properties with no rent
+received, capital items to confirm, missing depreciation amounts and
+borrowing costs over $100 (which usually must be spread over five years).
+Checks that need the reconciliation module report "unavailable" when it is
+off. The checklist never changes data; each check links to where it is fixed.
+
+Expenses can be corrected in place (`PATCH /expenses/{id}`, the Edit button on
+an expense). An expense matched to a bank line can be re-categorised or
+re-split, but its total cannot change until the line is unmatched; a Stripe
+payout fee expense cannot be edited.
