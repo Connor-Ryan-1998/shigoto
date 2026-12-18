@@ -13,6 +13,7 @@ not new test plumbing.
 | Store invariants, multi-step financial workflows, concurrency | Go code on `internal/testkit` | `internal/*/*_integration_test.go` |
 | Editor rules: duplicate-submit guard, failed-input preservation, cancel, busy and dirty dismissal, navigation guard | Vitest editor contract | `web/src/lib/test/editors/*.yaml` |
 | UI role gating, stale-response/org-switch handling, page-specific rendering | Vitest code on the shared setup | colocated `*.test.ts` |
+| Sandbox examples for a feature exist and show each state (see AGENTS.md) | Go code on `internal/testkit` | `internal/sandbox/*_integration_test.go` |
 | Pieces joined end to end; real-browser behaviour (focus, layout, navigation, session expiry) | Playwright | `web/e2e/*.spec.ts` |
 
 When a behaviour is asserted in two layers, keep it in its owner and delete
