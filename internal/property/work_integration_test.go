@@ -65,10 +65,20 @@ func (w ticketWorld) note(t *testing.T, ticketID int64, taskID *int64, body stri
 	return out, err
 }
 
+// share shares a note as staff who see the item's current audience.
 func (w ticketWorld) share(t *testing.T, ticketID, eventID int64) error {
 	t.Helper()
+	tk, err := property.GetTicket(w.e.Ctx, w.e.Pool, w.org.ID, ticketID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w.shareWith(t, ticketID, eventID, tk.StrataSchemeID)
+}
+
+func (w ticketWorld) shareWith(t *testing.T, ticketID, eventID int64, scheme *int64) error {
+	t.Helper()
 	return w.tx(t, func(tx pgx.Tx) error {
-		_, err := property.SetNoteShared(w.e.Ctx, tx, w.org.ID, ticketID, eventID, w.staff.ID, true)
+		_, err := property.SetNoteShared(w.e.Ctx, tx, w.org.ID, ticketID, eventID, w.staff.ID, scheme, true)
 		return err
 	})
 }
@@ -76,7 +86,7 @@ func (w ticketWorld) share(t *testing.T, ticketID, eventID int64) error {
 func (w ticketWorld) update(t *testing.T, tk property.Ticket, change func(*property.WorkUpdate)) (property.Ticket, error) {
 	t.Helper()
 	in := property.WorkUpdate{WorkType: tk.WorkType, Title: tk.Title, Description: tk.Description, Urgency: tk.Urgency,
-		Status: tk.Status, Strata: tk.StrataSchemeID != nil}
+		Status: tk.Status, Strata: tk.StrataSchemeID != nil, SeenScheme: tk.StrataSchemeID}
 	change(&in)
 	var out property.Ticket
 	err := w.tx(t, func(tx pgx.Tx) error {
@@ -236,6 +246,33 @@ func TestSwitchingStrataOffUnsharesNotes(t *testing.T) {
 	}
 	_, err = w.update(t, tk, func(in *property.WorkUpdate) { in.Status = "open" })
 	wantErr(t, "reopening by edit", err, core.ErrInvalidState)
+}
+
+// Staff acting on a page loaded before the audience changed must not
+// publish to a scheme they did not see.
+func TestStalePagesCannotPublish(t *testing.T) {
+	w, _ := strataWorld(t)
+	stale := w.work(t, property.NewTicket{Strata: true})
+	n, err := w.note(t, stale.ID, nil, "For the first scheme only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := w.update(t, stale, func(in *property.WorkUpdate) { in.Strata = false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.update(t, stale, func(in *property.WorkUpdate) { in.Title = "Typo fixed" })
+	wantErr(t, "stale edit of a hidden item", err, core.ErrInvalidState)
+	second := w.e.StrataScheme(w.org, testkit.SchemeName("Elsewhere"))
+	w.linkScheme(t, &second.ID)
+	if _, err := w.update(t, hidden, func(in *property.WorkUpdate) { in.Strata = true }); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "stale share after the scheme changed", w.shareWith(t, stale.ID, n.ID, stale.StrataSchemeID), core.ErrInvalidState)
+	notes, err := property.ListSharedNotes(w.e.Ctx, w.e.Pool, w.org.ID, second.ID, stale.ID)
+	if err != nil || len(notes) != 0 {
+		t.Errorf("notes shared with the new scheme = %+v, %v; want none", notes, err)
+	}
 }
 
 func TestStrataWorkStaysWithItsScheme(t *testing.T) {

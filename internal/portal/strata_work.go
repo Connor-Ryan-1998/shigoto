@@ -1,9 +1,14 @@
 package portal
 
 import (
+	"context"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"shigoto/internal/auth"
+	"shigoto/internal/core"
 	"shigoto/internal/module"
 	"shigoto/internal/property"
 )
@@ -50,40 +55,68 @@ func toMemberWork(t property.Ticket, today time.Time) memberWork {
 		NextDueOn: property.DateString(t.NextDueOn), Overdue: t.NextDueOn != nil && t.NextDueOn.Before(today)}
 }
 
-func listMemberWork(w http.ResponseWriter, r *http.Request, d module.Deps, s property.StrataScheme) {
-	items, err := property.ListSchemeWork(r.Context(), d.Pool, s.OrgID, s.ID)
+// memberSnapshot answers with what read returns, reading the member's
+// scheme and the work from one snapshot: staff hiding an item, or moving
+// the member, part way through a request can't mix old access with new
+// content.
+func memberSnapshot(w http.ResponseWriter, r *http.Request, d module.Deps, read func(ctx context.Context, q core.Querier, s property.StrataScheme) (any, error)) {
+	ctx := r.Context()
+	resp, err := func() (any, error) {
+		tx, err := d.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return nil, err
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck // read-only; nothing to keep
+		s, err := memberScheme(ctx, tx, auth.From(ctx))
+		if err != nil {
+			return nil, err
+		}
+		return read(ctx, tx, s)
+	}()
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return
 	}
-	out := make([]memberWork, len(items))
-	for i, t := range items {
-		out[i] = toMemberWork(t, property.Today(d))
-	}
-	module.WriteJSON(w, http.StatusOK, out)
+	module.WriteJSON(w, http.StatusOK, resp)
 }
 
-func getMemberWork(w http.ResponseWriter, r *http.Request, d module.Deps, s property.StrataScheme) {
+func listMemberWork(w http.ResponseWriter, r *http.Request, d module.Deps, _ property.StrataScheme) {
+	memberSnapshot(w, r, d, func(ctx context.Context, q core.Querier, s property.StrataScheme) (any, error) {
+		items, err := property.ListSchemeWork(ctx, q, s.OrgID, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]memberWork, len(items))
+		for i, t := range items {
+			out[i] = toMemberWork(t, property.Today(d))
+		}
+		return out, nil
+	})
+}
+
+func getMemberWork(w http.ResponseWriter, r *http.Request, d module.Deps, _ property.StrataScheme) {
 	id, ok := module.PathID(r)
 	if !ok {
 		module.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	ctx, today := r.Context(), property.Today(d)
-	t, err := property.GetSchemeWork(ctx, d.Pool, s.OrgID, s.ID, id)
+	memberSnapshot(w, r, d, func(ctx context.Context, q core.Querier, s property.StrataScheme) (any, error) {
+		return readMemberWork(ctx, q, s, id, property.Today(d))
+	})
+}
+
+func readMemberWork(ctx context.Context, q core.Querier, s property.StrataScheme, id int64, today time.Time) (memberWorkDetail, error) {
+	t, err := property.GetSchemeWork(ctx, q, s.OrgID, s.ID, id)
 	if err != nil {
-		module.WriteCoreError(w, err)
-		return
+		return memberWorkDetail{}, err
 	}
-	tasks, err := property.ListTasks(ctx, d.Pool, s.OrgID, id)
+	tasks, err := property.ListTasks(ctx, q, s.OrgID, id)
 	if err != nil {
-		module.WriteCoreError(w, err)
-		return
+		return memberWorkDetail{}, err
 	}
-	notes, err := property.ListSharedNotes(ctx, d.Pool, s.OrgID, s.ID, id)
+	notes, err := property.ListSharedNotes(ctx, q, s.OrgID, s.ID, id)
 	if err != nil {
-		module.WriteCoreError(w, err)
-		return
+		return memberWorkDetail{}, err
 	}
 	byTask := map[int64][]memberNote{}
 	resp := memberWorkDetail{memberWork: toMemberWork(t, today), Description: t.Description,
@@ -104,5 +137,5 @@ func getMemberWork(w http.ResponseWriter, r *http.Request, d module.Deps, s prop
 		resp.Tasks[i] = memberTask{ID: k.ID, Title: k.Title, Details: k.Details, DueOn: property.DateString(k.DueOn),
 			Status: k.Status, Overdue: k.Overdue(today), Notes: taskNotes}
 	}
-	module.WriteJSON(w, http.StatusOK, resp)
+	return resp, nil
 }

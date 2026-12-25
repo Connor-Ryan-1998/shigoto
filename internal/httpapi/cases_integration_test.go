@@ -263,6 +263,13 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 			ids[name+"_visit"] = v.ID
 		}
 	}
+	schemeOf := func(orgID, ticketID int64) *int64 {
+		tk, err := property.GetTicket(e.Ctx, e.Pool, orgID, ticketID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tk.StrataSchemeID
+	}
 	seedNotes := func(org core.Org, name string, ticketID int64, taskID *int64, note, shared string) {
 		staff := e.User(name + "-notes@example.com").ID
 		for suffix, body := range map[string]string{"_note": note, "_shared": shared} {
@@ -271,7 +278,7 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 			}
 			ev, err := property.AddTicketEvent(e.Ctx, e.Pool, org.ID, ticketID, property.TicketEvent{Kind: "note", Body: body, TaskID: taskID, ActorUserID: &staff})
 			if err == nil && suffix == "_shared" {
-				_, err = property.SetNoteShared(e.Ctx, e.Pool, org.ID, ticketID, ev.ID, staff, true)
+				_, err = property.SetNoteShared(e.Ctx, e.Pool, org.ID, ticketID, ev.ID, staff, schemeOf(org.ID, ticketID), true)
 			}
 			if err != nil {
 				t.Fatalf("%s: note: %v", name, err)

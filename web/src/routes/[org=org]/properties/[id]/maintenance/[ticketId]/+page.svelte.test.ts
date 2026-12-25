@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { setPage } from '../../../../../../lib/test/app.svelte';
-import { apiMock, mockApi } from '../../../../../../lib/test/mock-api';
+import { apiError, apiMock, deferred, mockApi } from '../../../../../../lib/test/mock-api';
 import { session } from '../../../../../../lib/session.svelte';
 import Page from './+page.svelte';
 
@@ -122,7 +122,7 @@ describe('staff ticket page', () => {
 		expect(within(sharedNote).getByText('Shared with residents')).toBeTruthy();
 		expect(within(sharedNote).getByRole('button', { name: 'Make staff-only' })).toBeTruthy();
 		await fireEvent.click(within(privateNote).getByRole('button', { name: 'Share with residents' }));
-		await waitFor(() => expect(apiMock.mock.calls.some(([m, p, b]) => m === 'PUT' && p.endsWith('/events/2/share') && (b as { shared: boolean }).shared === true)).toBe(true));
+		await waitFor(() => expect(apiMock.mock.calls.some(([m, p, b]) => m === 'PUT' && p.endsWith('/events/2/share') && JSON.stringify(b) === JSON.stringify({ shared: true, seen_scheme_id: 3 }))).toBe(true));
 	});
 
 	it('offers no sharing when the item is not strata, nor any change to readers', async () => {
@@ -137,5 +137,23 @@ describe('staff ticket page', () => {
 		render(Page);
 		await screen.findByRole('heading', { name: /Insurance Remediation/ });
 		expect(screen.queryAllByRole('button').filter((b) => !(b as HTMLButtonElement).closest('dialog'))).toHaveLength(0);
+	});
+
+	it('keeps the page and an open draft when a refresh after sharing fails', async () => {
+		signIn(['property_read', 'property_write']);
+		let fail = false;
+		const saved = deferred<unknown>();
+		mockApi({ 'GET /api/v1/orgs/acme/maintenance/7': () => (fail ? apiError(500, 'Down') : work), 'PUT /api/v1/orgs/acme/maintenance/7/events/2/share': saved.promise });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Share with residents' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+		await fireEvent.input(within(screen.getByRole('dialog', { name: 'Add task' })).getByLabelText('Title'), { target: { value: 'Half-typed task' } });
+		fail = true;
+		saved.resolve({});
+		expect(await screen.findByText('Down')).toBeTruthy();
+		expect((within(screen.getByRole('dialog', { name: 'Add task' })).getByLabelText('Title') as HTMLInputElement).value).toBe('Half-typed task');
+		fail = false;
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(screen.queryByText('Down')).toBeNull());
 	});
 });

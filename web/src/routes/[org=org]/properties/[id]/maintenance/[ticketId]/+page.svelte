@@ -64,14 +64,17 @@
 		}
 	}
 
+	// Sends the scheme this page shows, so a stale page can't share the note
+	// with residents its user never saw named.
 	async function share(e: TicketEvent) {
-		if (sharing) return;
+		if (sharing || !detail) return;
+		const target = apiBase;
 		sharing = true; shareError = '';
 		try {
-			await api('PUT', `${apiBase}/events/${e.id}/share`, { shared: !e.resident_visible });
-			await load();
+			await api('PUT', `${apiBase}/events/${e.id}/share`, { shared: !e.resident_visible, seen_scheme_id: detail.ticket.strata_scheme?.id ?? null });
+			if (target === apiBase) await load();
 		} catch (err) {
-			shareError = err instanceof ApiError ? err.message : 'Could not change who sees the note.';
+			if (target === apiBase) shareError = err instanceof ApiError ? err.message : 'Could not change who sees the note.';
 		} finally {
 			sharing = false;
 		}
@@ -96,7 +99,7 @@
 			if (token === seq) { error = e instanceof ApiError ? e.message : 'Could not load the work.'; loading = false; }
 		}
 	}
-	$effect(() => { apiBase; loading = true; detail = null; load(); return () => { seq++; }; });
+	$effect(() => { apiBase; loading = true; detail = null; shareError = ''; load(); return () => { seq++; }; });
 
 	const inStrata = $derived(propertyHeader.key === `${org}/${propertyId}` && propertyHeader.strata);
 	const taskTitle = (id: number) => detail?.tasks.find((k) => k.id === id)?.title ?? '';
@@ -106,7 +109,14 @@
 
 <a class="link mb-3 inline-block" href={`/${org}/properties/${propertyId}/maintenance`}>← Back to work</a>
 
-<LoadState {loading} {error} loadingLabel="Loading work…" onretry={load}>
+<!-- A failed refresh keeps the item and any open editor on screen. -->
+{#if detail && error}
+	<div class="mb-4 flex flex-wrap items-center gap-3">
+		<p role="alert" class="alert alert-error alert-soft">{error}</p>
+		<Button variant="secondary" onclick={load}>Retry</Button>
+	</div>
+{/if}
+<LoadState {loading} error={detail ? '' : error} loadingLabel="Loading work…" onretry={load}>
 	{#if detail}
 		{@const t = detail.ticket}
 		{@const repair = t.work_type === 'repair'}

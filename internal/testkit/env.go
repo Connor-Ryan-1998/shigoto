@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -50,6 +51,7 @@ type handlerConfig struct {
 	llm         *llm.Client
 	llmCfg      *config.LLM
 	strataKick  func()
+	location    *time.Location
 }
 
 // HandlerOption customises the handler Env.Handler builds.
@@ -113,6 +115,12 @@ func WithLLM(c *llm.Client, cfg config.LLM) HandlerOption {
 	return func(h *handlerConfig) { h.llm, h.llmCfg = c, &cfg }
 }
 
+// Location sets the timezone the handler reads "today" in. The default is
+// UTC.
+func Location(loc *time.Location) HandlerOption {
+	return func(c *handlerConfig) { c.location = loc }
+}
+
 // StrataKick sets the function upload and reindex call to wake the
 // indexer.
 func StrataKick(fn func()) HandlerOption {
@@ -139,7 +147,7 @@ func (e *Env) Handler(opts ...HandlerOption) http.Handler {
 		Auth: auth.New(e.Pool, false, c.authOptions...),
 		Cfg: config.Config{
 			Modules: c.modules, BaseURL: "https://shigoto.example", FilesDir: e.T.TempDir(),
-			UploadMaxBytes: 1 << 30, UploadMinFreeBytes: 1 << 20, LLM: c.llmCfg,
+			UploadMaxBytes: 1 << 30, UploadMinFreeBytes: 1 << 20, LLM: c.llmCfg, Location: c.location,
 		},
 		Store:      c.store,
 		GetEnv:     c.getEnv,

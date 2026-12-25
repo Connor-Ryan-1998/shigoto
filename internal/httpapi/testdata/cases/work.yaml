@@ -98,8 +98,14 @@ cases:
   - name: staff share a note with residents
     as: staff
     isolate: true
-    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true}}
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true, seen_scheme_id: "{scheme}"}}
     expect: {status: 200, body: {id: "{w_strata_note}", resident_visible: true}}
+
+  - name: sharing from a page that did not show the scheme is refused
+    as: staff
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true}}
+    expect: {status: 409, body: {error: who can see this item has changed; reload the page and try again}, exact: true}
+    unchanged: [maintenance_events, audit_log]
 
   - name: staff note a task
     as: staff

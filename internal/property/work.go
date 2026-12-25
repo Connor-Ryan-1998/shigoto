@@ -52,6 +52,19 @@ type WorkUpdate struct {
 	Urgency     string
 	Status      string
 	Strata      bool
+	// SeenScheme is the scheme the editor saw the item shared with (nil:
+	// staff-only). An edit made against any other audience is refused.
+	SeenScheme *int64
+}
+
+// checkAudience refuses a change made from a page that showed the item
+// shared with seen when it is now shared with someone else (or no one), so
+// a stale page cannot publish to residents its user never saw named.
+func checkAudience(t Ticket, seen *int64) error {
+	if (seen == nil) == (t.StrataSchemeID == nil) && (seen == nil || *seen == *t.StrataSchemeID) {
+		return nil
+	}
+	return &core.PublicError{Err: core.ErrInvalidState, Msg: "who can see this item has changed; reload the page and try again"}
 }
 
 // propertyScheme returns the strata scheme propertyID is linked to, or
@@ -96,6 +109,9 @@ func UpdateWork(ctx context.Context, tx core.Querier, orgID, id, userID int64, i
 	}
 	if t.WorkType == WorkRepair {
 		return Ticket{}, invalid("repairs cannot be edited")
+	}
+	if err := checkAudience(t, in.SeenScheme); err != nil {
+		return Ticket{}, err
 	}
 	if t.Terminal() {
 		if in.Status != t.Status {
@@ -232,14 +248,20 @@ func UpdateTask(ctx context.Context, tx core.Querier, orgID, ticketID, taskID, u
 }
 
 // SetNoteShared shares a note with the residents of the item's strata
-// scheme, or makes it staff-only again.
-func SetNoteShared(ctx context.Context, tx core.Querier, orgID, ticketID, eventID, userID int64, shared bool) (TicketEvent, error) {
+// scheme, or makes it staff-only again. Sharing needs seen, the scheme the
+// user saw the item shared with, to still be its scheme.
+func SetNoteShared(ctx context.Context, tx core.Querier, orgID, ticketID, eventID, userID int64, seen *int64, shared bool) (TicketEvent, error) {
 	t, err := lockTicket(ctx, tx, orgID, ticketID)
 	if err != nil {
 		return TicketEvent{}, err
 	}
 	if shared && t.StrataSchemeID == nil {
 		return TicketEvent{}, invalid("only notes on strata items can be shared")
+	}
+	if shared {
+		if err := checkAudience(t, seen); err != nil {
+			return TicketEvent{}, err
+		}
 	}
 	events, err := ListTicketEvents(ctx, tx, orgID, ticketID, false)
 	if err != nil {

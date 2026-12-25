@@ -36,7 +36,7 @@ func registerStrataRoutes(mux *http.ServeMux, d module.Deps) {
 				module.WriteError(w, http.StatusNotFound, "not found")
 				return
 			}
-			scheme, err := memberScheme(r.Context(), d, p)
+			scheme, err := memberScheme(r.Context(), d.Pool, p)
 			if err != nil {
 				module.WriteCoreError(w, err)
 				return
@@ -57,9 +57,9 @@ func registerStrataRoutes(mux *http.ServeMux, d module.Deps) {
 // memberScheme reads the scheme p's strata member contact is linked to on
 // every request, so moving or demoting the contact takes effect at once.
 // It returns core.ErrNotFound when the contact is not a strata member.
-func memberScheme(ctx context.Context, d module.Deps, p auth.Principal) (property.StrataScheme, error) {
+func memberScheme(ctx context.Context, q core.Querier, p auth.Principal) (property.StrataScheme, error) {
 	var schemeID int64
-	err := d.Pool.QueryRow(ctx,
+	err := q.QueryRow(ctx,
 		`SELECT strata_scheme_id FROM contacts WHERE org_id = $1 AND id = $2 AND kind = $3 AND strata_scheme_id IS NOT NULL`,
 		p.OrgID, *p.ContactID, core.KindStrataMember).Scan(&schemeID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -68,7 +68,7 @@ func memberScheme(ctx context.Context, d module.Deps, p auth.Principal) (propert
 	if err != nil {
 		return property.StrataScheme{}, err
 	}
-	return property.GetStrataScheme(ctx, d.Pool, p.OrgID, schemeID)
+	return property.GetStrataScheme(ctx, q, p.OrgID, schemeID)
 }
 
 type memberStrataResponse struct {

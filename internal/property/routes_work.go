@@ -112,6 +112,8 @@ func registerWorkRoutes(mux *http.ServeMux, d module.Deps) {
 			Urgency     string `json:"urgency"`
 			Status      string `json:"status"`
 			Strata      bool   `json:"strata"`
+			// SeenScheme is the strata_scheme.id the item had when loaded.
+			SeenScheme *int64 `json:"seen_scheme_id"`
 		}
 		if err := module.ReadJSON(r, &body); err != nil {
 			return nil, 0, invalid("%v", err)
@@ -145,12 +147,13 @@ func registerWorkRoutes(mux *http.ServeMux, d module.Deps) {
 			return nil, 0, core.ErrNotFound
 		}
 		var body struct {
-			Shared bool `json:"shared"`
+			Shared     bool   `json:"shared"`
+			SeenScheme *int64 `json:"seen_scheme_id"`
 		}
 		if err := module.ReadJSON(r, &body); err != nil {
 			return nil, 0, invalid("%v", err)
 		}
-		ev, err := SetNoteShared(r.Context(), tx, p.OrgID, id, eventID, p.UserID, body.Shared)
+		ev, err := SetNoteShared(r.Context(), tx, p.OrgID, id, eventID, p.UserID, body.SeenScheme, body.Shared)
 		return EventToResponse(ev), http.StatusOK, err
 	}))
 	mux.Handle("GET /api/v1/orgs/{org}/strata-schemes/{id}/work",

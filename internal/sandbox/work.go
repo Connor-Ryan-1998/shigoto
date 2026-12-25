@@ -92,7 +92,7 @@ func seedWork(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, staf
 					return err
 				}
 				if n.shared {
-					if _, err := property.SetNoteShared(ctx, tx, orgID, t.ID, ev.ID, staffID, true); err != nil {
+					if _, err := property.SetNoteShared(ctx, tx, orgID, t.ID, ev.ID, staffID, t.StrataSchemeID, true); err != nil {
 						return err
 					}
 				}
@@ -119,7 +119,7 @@ func seedWork(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, staf
 		switch it.state {
 		case "in_progress":
 			_, err = property.UpdateWork(ctx, tx, orgID, t.ID, staffID, property.WorkUpdate{WorkType: it.kind, Title: it.title,
-				Description: it.description, Urgency: it.urgency, Status: "in_progress", Strata: it.strata})
+				Description: it.description, Urgency: it.urgency, Status: "in_progress", Strata: it.strata, SeenScheme: t.StrataSchemeID})
 		case "completed":
 			_, err = property.CompleteTicket(ctx, tx, orgID, t.ID, staffID, "")
 		case "cancelled":

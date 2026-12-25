@@ -12,12 +12,16 @@
 
 	const types = Object.entries(WORK_TYPE_LABEL).filter(([v]) => v !== 'repair');
 	let form = $state({ work_type: 'planned', title: '', description: '', urgency: 'routine', status: 'open', strata: false });
+	// The scheme the item was shared with when the editor opened: the server
+	// refuses the save if that has changed since.
+	let seen: number | null = null;
 	let error = $state('');
 	let busy = $state(false);
 
 	$effect(() => {
 		if (open) untrack(() => {
 			form = { work_type: item.work_type, title: item.title, description: item.description, urgency: item.urgency, status: item.status, strata: item.strata_scheme !== null };
+			seen = item.strata_scheme?.id ?? null;
 			error = '';
 		});
 	});
@@ -27,7 +31,7 @@
 		if (busy) return;
 		busy = true; error = '';
 		try {
-			await api('PUT', `/api/v1/orgs/${org}/maintenance/${item.id}`, form);
+			await api('PUT', `/api/v1/orgs/${org}/maintenance/${item.id}`, { ...form, seen_scheme_id: seen });
 			open = false;
 			onsaved();
 		} catch (err) {
