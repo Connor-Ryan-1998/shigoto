@@ -51,6 +51,8 @@ var accountDefinitions = []struct {
 	{"tenant-empty", "tenant", 0},
 	{"client", "client", 0},
 	{"client-empty", "client", 0},
+	// The resident's contact and membership need a scheme: see seedWork.
+	{"resident", "strata_member", 0},
 	{"tenant-beta", "tenant", 1},
 	{"client-beta", "client", 1},
 }
@@ -172,7 +174,7 @@ func populate(ctx context.Context, tx pgx.Tx, today time.Time, location *time.Lo
 		org := result.Orgs[def.org]
 		account := Account{Email: def.name + "@example.test", Role: def.role, OrgSlug: org.Slug}
 		var hash *string
-		if def.role != "tenant" && def.role != "client" {
+		if !auth.IsPortalRole(auth.Role(def.role)) {
 			secret := make([]byte, 18)
 			if _, err := rand.Read(secret); err != nil {
 				return Result{}, err
@@ -200,9 +202,11 @@ func populate(ctx context.Context, tx pgx.Tx, today time.Time, location *time.Lo
 			}
 			contactID = &c.ID
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO memberships (user_id, org_id, role, contact_id) VALUES ($1,$2,$3,$4)`,
-			userID, org.ID, def.role, contactID); err != nil {
-			return Result{}, err
+		if def.role != "strata_member" {
+			if _, err := tx.Exec(ctx, `INSERT INTO memberships (user_id, org_id, role, contact_id) VALUES ($1,$2,$3,$4)`,
+				userID, org.ID, def.role, contactID); err != nil {
+				return Result{}, err
+			}
 		}
 		if def.role == "owner" {
 			if _, err := tx.Exec(ctx, `INSERT INTO memberships (user_id, org_id, role) VALUES ($1,$2,'owner')`, userID, result.Orgs[1].ID); err != nil {

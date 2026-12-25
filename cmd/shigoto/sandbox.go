@@ -68,13 +68,17 @@ func writeSandboxAccess(w io.Writer, baseURL string, result sandbox.Result) erro
 	fmt.Fprintln(&out, "\nPortal accounts (email | role | portal):")
 	for _, account := range result.Accounts {
 		if account.Password == "" {
-			fmt.Fprintf(&out, "%s | %s | %s/portal/%s/invoices\n", account.Email, account.Role, baseURL, account.OrgSlug)
+			page := "invoices"
+			if account.Role == "strata_member" {
+				page = "strata/work"
+			}
+			fmt.Fprintf(&out, "%s | %s | %s/portal/%s/%s\n", account.Email, account.Role, baseURL, account.OrgSlug, page)
 		}
 	}
 	fmt.Fprintln(&out, "Request a magic link on the normal login page; open its email in local Mailpit: http://localhost:8025")
 	fmt.Fprintln(&out, "Accounts ending in -empty exercise empty portals. Use separate browser profiles/private windows for different roles.")
 	fmt.Fprintln(&out, "Try tenant@example.test: Rent includes write-off/recovery history; Repairs includes media, visits and entry-permission examples.")
-	fmt.Fprintln(&out, "Staff: open River Cottage → Maintenance in sbx-property. Demo media and phone numbers are fictional; do not call them.")
+	fmt.Fprintln(&out, "Staff: open River Cottage → Work in sbx-property. Demo media and phone numbers are fictional; do not call them.")
 	fmt.Fprintln(&out, "Old uploaded and demo media bytes are not removed from disk by a reset.")
 	_, err := io.WriteString(w, out.String())
 	return err

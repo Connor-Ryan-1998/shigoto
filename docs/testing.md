@@ -73,6 +73,10 @@ cases:
   `next_due_fy`), `expenses` (one line in a named default category:
   `org`, `category`, `amount`; spent 2026-11-01), `strata_forecasts` (keyed by scheme; `opening`, `as_at`,
   `method`), `properties` (optional `strata_scheme` link), `leases`,
+  `work` (a work item other than a repair: `property`, `title`; optional
+  `type`, `strata`, `status`, `note`, `shared_note`), `work_tasks` (`work`,
+  `title`; optional `due` as a date or `today`, `status`, `note`,
+  `shared_note`; notes are named `<name>_note` and `<name>_shared`),
   `projects`, `tasks`, `quotes` (one GST-free labour line; optional
   `project`, `title`, `status`, `valid_until`), `invites`, `settings`, and `assistant: {reply: ...}`
   (enables the strata assistant against a scripted model that always gives

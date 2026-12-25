@@ -4,7 +4,7 @@ import { signIn, startStack, type Stack } from './stack';
 
 // Repair tickets end to end: a tenant reports an urgent repair from the
 // portal with a photo and a voice note, staff see it on the property's
-// Maintenance tab (opening it marks it viewed), assign a tradesperson and
+// Work tab (opening it marks it viewed), assign a tradesperson and
 // leave an internal note and a shared message; the tenant sees the
 // progress and the message but never the note, and the dashboard lists the
 // open repair.
@@ -91,7 +91,7 @@ test('tenant reports a repair with media and follows staff progress', async ({ p
 	const ticketURL = page.url();
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-	// Staff open the Maintenance tab and the ticket.
+	// Staff open the Work tab and the ticket.
 	const staffContext = await browser.newContext();
 	const staff = await staffContext.newPage();
 	await signIn(staff, base, ownerEmail, password, '/maint');

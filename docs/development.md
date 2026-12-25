@@ -355,7 +355,7 @@ unbilled time, expenses, bank imports and matched/unmatched lines. More than 60
 invoices cover drafts, upcoming/overdue balances, partial/full payments and voids.
 Dates are relative to the population day in `SHIGOTO_TIMEZONE`.
 
-In `sbx-property`, **River Cottage → Maintenance** contains new, viewed,
+In `sbx-property`, **River Cottage → Work** contains new, viewed,
 assigned, scheduled, completed and cancelled repairs. Scheduled examples include
 unconfirmed visits, tenant-home access, permitted entry, withdrawn permission
 and a request for a different time. Each has availability and a fictional
@@ -433,6 +433,26 @@ falls beyond the 15-year horizon, and the gardens have one recorded work. It als
 has forecast settings with the current year's levy adopted, so the Treasurer
 card's Asset register and Sinking fund forecast pages open with data. No model
 is needed. Rerunning `populate-sbx` replaces the register, works and forecast.
+
+#### Work and strata residents in the sandbox
+
+Each property's **Work** tab in `sbx-property` holds repairs alongside planned,
+insurance, compliance and other work:
+
+- **Garden Terrace → Insurance Remediation** is shared with strata residents. It
+  has a finished task, an overdue one (**Chase quotes**), an undated one, and
+  both shared and staff-only notes.
+- **Vacant Apartment → Repaint the stairwell** is in the same scheme and has no
+  tasks yet. **Renew pool safety certificate** on Garden Terrace is completed.
+- **Garden Terrace → Compare landlord insurance** is staff-only work on a strata
+  property. Residents never see it.
+- **River Cottage** has ongoing house maintenance with a task due on the day you
+  populate, and a cancelled item.
+
+Garden Terrace's **Strata** tab lists the scheme's open work from both
+properties. Sign in as `resident@example.test` (magic link) to read it as a
+strata resident under **Work**: only strata items and shared notes appear, and
+nothing can be changed.
 
 #### Tax time in the sandbox
 

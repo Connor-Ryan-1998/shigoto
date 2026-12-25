@@ -316,7 +316,7 @@ func TestPopulateResetsStrataMembers(t *testing.T) {
 
 	populateTest(t, e.Pool)
 
-	if got := count(t, e.Pool, `SELECT count(*) FROM contacts WHERE kind = 'strata_member'`); got != 0 {
-		t.Errorf("strata member contacts after repopulating = %d, want 0", got)
+	if got := count(t, e.Pool, `SELECT count(*) FROM contacts WHERE kind = 'strata_member' AND name = 'Lot 4'`); got != 0 {
+		t.Errorf("staff-added strata members after repopulating = %d, want 0", got)
 	}
 }

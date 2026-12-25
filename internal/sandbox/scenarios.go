@@ -50,6 +50,9 @@ func seedScenarios(ctx context.Context, tx pgx.Tx, today time.Time, location *ti
 			if err := seedMaintenance(ctx, tx, org.ID, today, location, properties[1].ID, contacts["tenant-other"], users["tenant-other"], actor, false); err != nil {
 				return fmt.Errorf("other tenant maintenance: %w", err)
 			}
+			if err := seedWork(ctx, tx, org.ID, today, actor, users["resident"]); err != nil {
+				return fmt.Errorf("work scenarios: %w", err)
+			}
 		}
 		projectID, err := seedTimesheets(ctx, tx, org.ID, today, client, actor, i == 0)
 		if err != nil {

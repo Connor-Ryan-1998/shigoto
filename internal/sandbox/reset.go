@@ -70,7 +70,7 @@ func reset(ctx context.Context, tx pgx.Tx) error {
 	for _, table := range []string{
 		"quote_attachments", "quote_lines", "quotes", "quote_counters",
 		"document_signatures", "client_documents", "client_checklist_items", "client_welcome",
-		"maintenance_availability", "maintenance_visits", "maintenance_events", "maintenance_pending_files", "maintenance_tickets",
+		"maintenance_availability", "maintenance_visits", "maintenance_events", "maintenance_tasks", "maintenance_pending_files", "maintenance_tickets",
 		"invites", "audit_log", "webhook_events", "memberships", "time_entries", "rent_periods",
 		"payments", "payouts", "depreciation_items", "expense_lines", "expenses", "invoice_lines", "invoices", "invoice_counters", "invoice_day_counters",
 		// Strata registers, forecasts and documents before their schemes and
