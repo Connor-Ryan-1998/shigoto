@@ -1,0 +1,141 @@
+# Work items other than repairs, their tasks and note sharing, for staff.
+# Reading needs property_read (bookkeepers included); every change needs
+# property_write. What strata residents see is in portal_strata.yaml.
+seed:
+  orgs: [acme, beta]
+  users:
+    owner: {org: acme, role: owner}
+    staff: {org: acme, role: staff}
+    bookkeeper: {org: acme, role: bookkeeper}
+    beta_owner: {org: beta, role: owner}
+  strata_schemes:
+    scheme: {org: acme, name: Harbour View}
+  properties:
+    house: {org: acme}
+    unit: {org: acme, strata_scheme: scheme}
+  work:
+    w_house: {org: acme, property: house, title: Service smoke alarms}
+    w_strata: {org: acme, property: unit, type: insurance, title: Insurance Remediation, strata: true, note: Staff only}
+    w_closed: {org: acme, property: unit, title: Old, strata: true, status: completed}
+  work_tasks:
+    k_quotes: {work: w_strata, title: Chase quotes, due: "2020-01-31"}
+
+cases:
+  - name: staff list a property's work with its next due task
+    as: [owner, staff, bookkeeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/properties/{unit}/maintenance"}
+    expect: {status: 200, body: [{id: "{w_strata}", ref: W-0002, work_type: insurance, status: open, strata_scheme: {id: "{scheme}", name: Harbour View}, open_task_count: 1, next_due_on: "2020-01-31", overdue: true}]}
+
+  - name: staff open work with tasks and staff-only notes
+    as: [owner, bookkeeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/maintenance/{w_strata}"}
+    expect:
+      status: 200
+      body:
+        ticket: {work_type: insurance, lease_id: null}
+        tasks: [{id: "{k_quotes}", title: Chase quotes, overdue: true}]
+        events: [{kind: created, tenant_visible: false}, {kind: note, body: Staff only, resident_visible: false, task_id: null}]
+
+  - name: a scheme lists its work, closed items last
+    as: [owner, bookkeeper]
+    request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{scheme}/work"}
+    expect: {status: 200, body: [{id: "{w_strata}", property_id: "{unit}"}, {id: "{w_closed}"}]}
+
+  - name: creating without a type raises a repair
+    as: owner
+    isolate: true
+    request: {method: POST, path: "/api/v1/orgs/acme/properties/{house}/maintenance", body: {title: Tap, description: Drips, category: plumbing, urgency: routine}}
+    expect: {status: 201, body: {work_type: repair, status: new, category: plumbing}}
+
+  - name: creating planned work needs no category
+    as: staff
+    isolate: true
+    request: {method: POST, path: "/api/v1/orgs/acme/properties/{unit}/maintenance", body: {work_type: planned, title: Gutters, description: Yearly clean, urgency: routine, strata: true}}
+    expect: {status: 201, body: {work_type: planned, status: open, strata_scheme: {id: "{scheme}"}}}
+
+  - name: strata work needs a property in a scheme
+    as: owner
+    request: {method: POST, path: "/api/v1/orgs/acme/properties/{house}/maintenance", body: {work_type: planned, title: Gutters, description: Clean, urgency: routine, strata: true}}
+    expect: {status: 422}
+    unchanged: [maintenance_tickets, maintenance_events, audit_log]
+
+  - name: staff edit work
+    as: staff
+    isolate: true
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_house}", body: {work_type: compliance, title: Alarms, description: Annual test, urgency: soon, status: in_progress, strata: false}}
+    expect: {status: 200, body: {work_type: compliance, title: Alarms, status: in_progress, strata_scheme: null}}
+
+  - name: staff add a task
+    as: staff
+    isolate: true
+    request: {method: POST, path: "/api/v1/orgs/acme/maintenance/{w_house}/tasks", body: {title: Buy batteries, due_on: "2099-01-01"}}
+    expect: {status: 201, body: {title: Buy batteries, status: todo, due_on: "2099-01-01", overdue: false}}
+
+  - name: staff finish a task
+    as: staff
+    isolate: true
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/tasks/{k_quotes}", body: {title: Chase quotes, due_on: null, status: done}}
+    expect: {status: 200, body: {status: done, due_on: null, overdue: false}}
+
+  - name: a task is not found through another item
+    as: owner
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_house}/tasks/{k_quotes}", body: {title: x, status: done}}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [maintenance_tasks, audit_log]
+
+  - name: a bad due date is refused
+    as: owner
+    request: {method: POST, path: "/api/v1/orgs/acme/maintenance/{w_house}/tasks", body: {title: x, due_on: soon}}
+    expect: {status: 422}
+    unchanged: [maintenance_tasks]
+
+  - name: completing with open tasks says why
+    as: owner
+    request: {method: POST, path: "/api/v1/orgs/acme/maintenance/{w_strata}/complete", body: {note: ""}}
+    expect: {status: 409, body: {error: finish or cancel the open tasks first}, exact: true}
+    unchanged: [maintenance_tickets, maintenance_events]
+
+  - name: staff share a note with residents
+    as: staff
+    isolate: true
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true}}
+    expect: {status: 200, body: {id: "{w_strata_note}", resident_visible: true}}
+
+  - name: staff note a task
+    as: staff
+    isolate: true
+    request: {method: POST, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events", body: {kind: note, body: Called broker, task_id: "{k_quotes}"}}
+    expect: {status: 201, body: {task_id: "{k_quotes}", resident_visible: false, tenant_visible: false}}
+
+  - name: bookkeepers cannot edit work
+    as: bookkeeper
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_house}", body: {}}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+  - name: bookkeepers cannot add tasks
+    as: bookkeeper
+    request: {method: POST, path: "/api/v1/orgs/acme/maintenance/{w_house}/tasks", body: {}}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+  - name: bookkeepers cannot change tasks
+    as: bookkeeper
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/tasks/{k_quotes}", body: {}}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+  - name: bookkeepers cannot share notes
+    as: bookkeeper
+    request: {method: PUT, path: "/api/v1/orgs/acme/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true}}
+    expect: {status: 403, body: {error: forbidden}, exact: true}
+    unchanged: [maintenance_events, audit_log]
+
+  - name: another org's work is not found
+    as: beta_owner
+    request: {method: PUT, path: "/api/v1/orgs/beta/maintenance/{w_house}", body: {work_type: planned, title: x, description: x, urgency: routine, status: open}}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [maintenance_tickets]
+  - name: another org cannot share a note
+    as: beta_owner
+    request: {method: PUT, path: "/api/v1/orgs/beta/maintenance/{w_strata}/events/{w_strata_note}/share", body: {shared: true}}
+    expect: {status: 404, body: {error: not found}, exact: true}
+    unchanged: [maintenance_events]
+  - name: another org's scheme work is not found
+    as: beta_owner
+    request: {method: GET, path: "/api/v1/orgs/beta/strata-schemes/{scheme}/work"}
+    expect: {status: 404, body: {error: not found}, exact: true}

@@ -263,6 +263,59 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 			ids[name+"_visit"] = v.ID
 		}
 	}
+	seedNotes := func(org core.Org, name string, ticketID int64, taskID *int64, note, shared string) {
+		staff := e.User(name + "-notes@example.com").ID
+		for suffix, body := range map[string]string{"_note": note, "_shared": shared} {
+			if body == "" {
+				continue
+			}
+			ev, err := property.AddTicketEvent(e.Ctx, e.Pool, org.ID, ticketID, property.TicketEvent{Kind: "note", Body: body, TaskID: taskID, ActorUserID: &staff})
+			if err == nil && suffix == "_shared" {
+				_, err = property.SetNoteShared(e.Ctx, e.Pool, org.ID, ticketID, ev.ID, staff, true)
+			}
+			if err != nil {
+				t.Fatalf("%s: note: %v", name, err)
+			}
+			ids[name+suffix] = ev.ID
+		}
+	}
+	for _, name := range sortedKeys(s.Work) {
+		wk := s.Work[name]
+		in := property.NewTicket{PropertyID: ids[wk.Property], WorkType: wk.Type, Title: wk.Title, Strata: wk.Strata}
+		if in.WorkType == "" {
+			in.WorkType = "planned"
+		}
+		ids[name] = e.Ticket(orgs[wk.Org], in, "", "").ID
+		seedNotes(orgs[wk.Org], name, ids[name], nil, wk.Note, wk.SharedNote)
+	}
+	for _, name := range sortedKeys(s.WorkTasks) {
+		k := s.WorkTasks[name]
+		org := orgs[s.Work[k.Work].Org]
+		in := property.TaskInput{Title: k.Title, Status: k.Status}
+		if in.Status == "" {
+			in.Status = "todo"
+		}
+		if k.Due == "today" {
+			due := property.TodayIn(time.UTC)
+			in.DueOn = &due
+		} else if k.Due != "" {
+			due := testkit.Date(k.Due)
+			in.DueOn = &due
+		}
+		task, err := property.CreateTask(e.Ctx, e.Pool, org.ID, ids[k.Work], e.User(name+"-task@example.com").ID, in)
+		if err != nil {
+			t.Fatalf("work_tasks.%s: %v", name, err)
+		}
+		ids[name] = task.ID
+		seedNotes(org, name, ids[k.Work], &task.ID, k.Note, k.SharedNote)
+	}
+	for _, name := range sortedKeys(s.Work) {
+		if st := s.Work[name].Status; st != "" {
+			if _, err := e.Pool.Exec(e.Ctx, `UPDATE maintenance_tickets SET status = $1 WHERE id = $2`, st, ids[name]); err != nil {
+				t.Fatalf("work.%s: status: %v", name, err)
+			}
+		}
+	}
 	for _, name := range sortedKeys(s.Projects) {
 		p := s.Projects[name]
 		var opts []testkit.ProjectOption

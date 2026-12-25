@@ -50,6 +50,8 @@ func registerStrataRoutes(mux *http.ServeMux, d module.Deps) {
 	handle(base+"/documents/{doc}/file", serveMemberStrataDocument)
 	handle(base+"/assets", listMemberStrataAssets)
 	handle(base+"/forecast", getMemberStrataForecast)
+	handle(base+"/work", listMemberWork)
+	handle(base+"/work/{id}", getMemberWork)
 }
 
 // memberScheme reads the scheme p's strata member contact is linked to on

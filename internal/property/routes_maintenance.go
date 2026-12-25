@@ -64,7 +64,11 @@ type EventResponse struct {
 	Data          map[string]any `json:"data"`
 	ActorName     string         `json:"actor_name"`
 	TenantVisible bool           `json:"tenant_visible"`
-	CreatedAt     time.Time      `json:"created_at"`
+	// TaskID is the task a note is about; ResidentVisible is whether the
+	// note is shared with strata residents.
+	TaskID          *int64    `json:"task_id"`
+	ResidentVisible bool      `json:"resident_visible"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // EventsToResponse converts events to their JSON shape.
@@ -78,7 +82,8 @@ func EventsToResponse(events []TicketEvent) []EventResponse {
 
 // EventToResponse converts e to its JSON shape.
 func EventToResponse(e TicketEvent) EventResponse {
-	return EventResponse{ID: e.ID, Kind: e.Kind, Body: e.Body, Data: e.Data, ActorName: e.ActorName, TenantVisible: e.TenantVisible, CreatedAt: e.CreatedAt}
+	return EventResponse{ID: e.ID, Kind: e.Kind, Body: e.Body, Data: e.Data, ActorName: e.ActorName, TenantVisible: e.TenantVisible, CreatedAt: e.CreatedAt,
+		TaskID: e.TaskID, ResidentVisible: e.ResidentVisible}
 }
 
 // FilesToResponse converts files to their JSON shape.
@@ -102,7 +107,7 @@ func registerMaintenanceRoutes(mux *http.ServeMux, d module.Deps) {
 	mux.Handle("GET /api/v1/orgs/{org}/maintenance/{ticketId}", read(getStaffTicket))
 	mux.Handle("POST /api/v1/orgs/{org}/maintenance/{ticketId}/viewed", write(ticketAction(func(r *http.Request, tx pgx.Tx, p auth.Principal, id int64) (any, int, error) {
 		t, err := MarkViewed(r.Context(), tx, p.OrgID, id, p.UserID)
-		return TicketToResponse(t), http.StatusOK, err
+		return WorkToResponse(t, today(d)), http.StatusOK, err
 	})))
 	mux.Handle("PUT /api/v1/orgs/{org}/maintenance/{ticketId}/supplier", write(ticketAction(func(r *http.Request, tx pgx.Tx, p auth.Principal, id int64) (any, int, error) {
 		var body struct {
@@ -112,7 +117,7 @@ func registerMaintenanceRoutes(mux *http.ServeMux, d module.Deps) {
 			return nil, 0, invalid("%v", err)
 		}
 		t, err := AssignSupplier(r.Context(), tx, p.OrgID, id, p.UserID, body.SupplierContactID)
-		return TicketToResponse(t), http.StatusOK, err
+		return WorkToResponse(t, today(d)), http.StatusOK, err
 	})))
 	mux.Handle("POST /api/v1/orgs/{org}/maintenance/{ticketId}/complete", write(ticketAction(func(r *http.Request, tx pgx.Tx, p auth.Principal, id int64) (any, int, error) {
 		var body struct {
@@ -122,7 +127,7 @@ func registerMaintenanceRoutes(mux *http.ServeMux, d module.Deps) {
 			return nil, 0, invalid("%v", err)
 		}
 		t, err := CompleteTicket(r.Context(), tx, p.OrgID, id, p.UserID, body.Note)
-		return TicketToResponse(t), http.StatusOK, err
+		return WorkToResponse(t, today(d)), http.StatusOK, err
 	})))
 	mux.Handle("POST /api/v1/orgs/{org}/maintenance/{ticketId}/cancel", write(ticketAction(func(r *http.Request, tx pgx.Tx, p auth.Principal, id int64) (any, int, error) {
 		var body struct {
@@ -132,21 +137,23 @@ func registerMaintenanceRoutes(mux *http.ServeMux, d module.Deps) {
 			return nil, 0, invalid("%v", err)
 		}
 		t, err := CancelTicket(r.Context(), tx, p.OrgID, id, p.UserID, body.Reason, false)
-		return TicketToResponse(t), http.StatusOK, err
+		return WorkToResponse(t, today(d)), http.StatusOK, err
 	})))
 	mux.Handle("POST /api/v1/orgs/{org}/maintenance/{ticketId}/events", write(ticketAction(func(r *http.Request, tx pgx.Tx, p auth.Principal, id int64) (any, int, error) {
 		var body struct {
-			Kind string `json:"kind"`
-			Body string `json:"body"`
+			Kind   string `json:"kind"`
+			Body   string `json:"body"`
+			TaskID *int64 `json:"task_id"`
 		}
 		if err := module.ReadJSON(r, &body); err != nil {
 			return nil, 0, invalid("%v", err)
 		}
-		ev, err := AddTicketEvent(r.Context(), tx, p.OrgID, id, TicketEvent{Kind: body.Kind, Body: body.Body, ActorUserID: &p.UserID})
+		ev, err := AddTicketEvent(r.Context(), tx, p.OrgID, id, TicketEvent{Kind: body.Kind, Body: body.Body, TaskID: body.TaskID, ActorUserID: &p.UserID})
 		return EventToResponse(ev), http.StatusCreated, err
 	})))
 	mux.Handle("POST /api/v1/orgs/{org}/maintenance/{ticketId}/files", write(uploadStaffTicketFile))
 	registerVisitRoutes(mux, d)
+	registerWorkRoutes(mux, d)
 	mux.Handle("GET /api/v1/orgs/{org}/maintenance/{ticketId}/files/{fileId}", read(downloadStaffTicketFile))
 }
 
@@ -196,7 +203,11 @@ func listPropertyTickets(w http.ResponseWriter, r *http.Request, d module.Deps) 
 		module.WriteCoreError(w, err)
 		return
 	}
-	module.WriteJSON(w, http.StatusOK, out)
+	work := make([]WorkResponse, len(out))
+	for i := range out {
+		work[i] = withWork(tickets[i], out[i], today(d))
+	}
+	module.WriteJSON(w, http.StatusOK, work)
 }
 
 // TicketRequest is the body for raising a ticket.
@@ -216,7 +227,13 @@ func createStaffTicket(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		module.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	var body TicketRequest
+	var body struct {
+		TicketRequest
+		// WorkType defaults to repair. Strata shares other types with the
+		// residents of the property's scheme.
+		WorkType string `json:"work_type"`
+		Strata   bool   `json:"strata"`
+	}
 	if err := module.ReadJSON(r, &body); err != nil {
 		module.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -228,7 +245,7 @@ func createStaffTicket(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		t, err = CreateTicket(r.Context(), tx, p.OrgID, NewTicket{
 			PropertyID: propertyID, LeaseID: body.LeaseID, UserID: p.UserID,
 			Title: body.Title, Description: body.Description, Category: body.Category, Urgency: body.Urgency,
-			AccessNotes: body.AccessNotes,
+			AccessNotes: body.AccessNotes, WorkType: body.WorkType, Strata: body.Strata,
 		}, today(d))
 		return err
 	})
@@ -236,7 +253,7 @@ func createStaffTicket(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		module.WriteCoreError(w, err)
 		return
 	}
-	module.WriteJSON(w, http.StatusCreated, TicketToResponse(t))
+	module.WriteJSON(w, http.StatusCreated, WorkToResponse(t, today(d)))
 }
 
 type ticketTenant struct {
@@ -289,12 +306,18 @@ func getStaffTicket(w http.ResponseWriter, r *http.Request, d module.Deps) {
 		module.WriteCoreError(w, err)
 		return
 	}
+	tasks, err := ListTasks(ctx, d.Pool, orgID, id)
+	if err != nil {
+		module.WriteCoreError(w, err)
+		return
+	}
 	resp, err := SchedulingDetail(ctx, d.Pool, orgID, id, d.Cfg.Location)
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return
 	}
-	resp["ticket"], resp["tenants"], resp["files"], resp["events"] = TicketToResponse(t), tenants, FilesToResponse(files), EventsToResponse(events)
+	resp["ticket"], resp["tenants"], resp["files"], resp["events"] = WorkToResponse(t, today(d)), tenants, FilesToResponse(files), EventsToResponse(events)
+	resp["tasks"] = tasksToResponse(tasks, today(d))
 	module.WriteJSON(w, http.StatusOK, resp)
 }
 

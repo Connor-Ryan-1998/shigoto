@@ -287,6 +287,9 @@ func BookVisit(ctx context.Context, tx core.Querier, orgID, ticketID, userID int
 	if t.Terminal() {
 		return Visit{}, core.ErrInvalidState
 	}
+	if t.WorkType != WorkRepair {
+		return Visit{}, invalid("only repairs have visits")
+	}
 	if supplierID != nil && (t.SupplierContactID == nil || *supplierID != *t.SupplierContactID) {
 		if t, err = AssignSupplier(ctx, tx, orgID, ticketID, userID, *supplierID); err != nil {
 			return Visit{}, err

@@ -31,6 +31,17 @@ seed:
     a_other: {scheme: s_other, description: Their roof, cost: 100000, life: 25, next_due_fy: 2030}
   strata_forecasts:
     s_harbour: {opening: 3029000, as_at: "2025-09-30", method: smooth}
+  properties:
+    p_harbour: {org: acme, name: Secret lot, strata_scheme: s_harbour}
+    p_other: {org: acme, strata_scheme: s_other}
+  work:
+    w_ins: {org: acme, property: p_harbour, type: insurance, title: Insurance Remediation, strata: true, note: Private advice, shared_note: Broker engaged}
+    w_private: {org: acme, property: p_harbour, title: Repaint unit, note: x}
+    w_other: {org: acme, property: p_other, title: Their gutters, strata: true}
+  work_tasks:
+    k_quotes: {work: w_ins, title: Chase quotes, due: "2020-01-31", note: Insurer is stalling, shared_note: One quote received}
+    k_today: {work: w_ins, title: Book assessor, due: today}
+    k_done: {work: w_ins, title: Lodge claim, due: "2020-01-01", status: done}
 
 cases:
   - name: member is listed in the portal org picker
@@ -177,3 +188,60 @@ cases:
     as: member
     request: {method: GET, path: "/api/v1/orgs/acme/strata-schemes/{s_harbour}/forecast"}
     expect: {status: 403, body: {error: forbidden}, exact: true}
+
+  # Work: only items marked strata on the member's scheme, and only notes
+  # staff shared. Exact bodies keep the property, staff names and unshared
+  # notes from ever appearing.
+  - name: member lists their scheme's work
+    as: member
+    request: {method: GET, path: /api/v1/portal/acme/strata/work}
+    expect:
+      status: 200
+      exact: true
+      headers: {Cache-Control: no-store}
+      body: [{id: "{w_ins}", work_type: insurance, title: Insurance Remediation, status: open, open_task_count: 2, next_due_on: "2020-01-31", overdue: true}]
+
+  - name: member opens work with its tasks and shared notes
+    as: member
+    request: {method: GET, path: "/api/v1/portal/acme/strata/work/{w_ins}"}
+    expect:
+      status: 200
+      body:
+        title: Insurance Remediation
+        description: Water under the sink.
+        notes: [{id: "{w_ins_shared}", body: Broker engaged}]
+        tasks:
+          - {id: "{k_quotes}", title: Chase quotes, due_on: "2020-01-31", status: todo, overdue: true, notes: [{id: "{k_quotes_shared}", body: One quote received}]}
+          - {id: "{k_today}", title: Book assessor, overdue: false, notes: []}
+          - {id: "{k_done}", status: done, overdue: false, notes: []}
+
+  - name: work that is not strata is not found
+    as: member
+    request: {method: GET, path: "/api/v1/portal/acme/strata/work/{w_private}"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: another scheme's work is not found
+    as: member
+    request: {method: GET, path: "/api/v1/portal/acme/strata/work/{w_other}"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: strata work is for strata members only
+    as: [client, tenant, owner, beta_member]
+    request: {method: GET, path: "/api/v1/portal/acme/strata/work/{w_ins}"}
+    expect: {status: 404, body: {error: not found}, exact: true}
+
+  - name: a scheme with no work lists none
+    as: member_blank
+    request: {method: GET, path: /api/v1/portal/acme/strata/work}
+    expect: {status: 200, body: [], exact: true}
+
+  - name: members cannot change work
+    as: member
+    request: {method: PUT, path: "/api/v1/portal/acme/strata/work/{w_ins}", body: {}}
+    expect: {status: 405}
+    unchanged: [maintenance_tickets, maintenance_tasks, maintenance_events]
+
+  - name: tenants cannot open strata work as a repair
+    as: tenant
+    request: {method: GET, path: "/api/v1/portal/acme/maintenance/{w_ins}"}
+    expect: {status: 404, body: {error: not found}, exact: true}

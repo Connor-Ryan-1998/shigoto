@@ -21,11 +21,18 @@ var (
 	TicketUrgencies  = []string{"routine", "soon", "urgent"}
 )
 
-// Ticket is a maintenance (repair) request on a property.
+// Ticket is a work item on a property. A repair (WorkRepair) may be on a
+// lease, whose tenants see it; other types never are, but may name the
+// strata scheme whose residents see them. See work.go.
 type Ticket struct {
 	ID                int64
 	OrgID             int64
 	Ref               string
+	WorkType          string
+	StrataSchemeID    *int64
+	StrataSchemeName  string
+	OpenTaskCount     int
+	NextDueOn         *time.Time // earliest due date of an open task
 	PropertyID        int64
 	PropertyAddress   string
 	LeaseID           *int64
@@ -51,17 +58,20 @@ type Ticket struct {
 // Terminal reports whether t is completed or cancelled.
 func (t Ticket) Terminal() bool { return t.Status == "completed" || t.Status == "cancelled" }
 
-// TicketEvent is one entry in a ticket's timeline. Notes are staff-only;
-// every other kind is shown to tenants.
+// TicketEvent is one entry in a ticket's timeline. Notes are staff-only
+// unless shared with strata residents (ResidentVisible); every other kind
+// is shown to a repair's tenants. TaskID is the task a note is about.
 type TicketEvent struct {
-	ID            int64
-	Kind          string
-	Body          string
-	Data          map[string]any
-	ActorUserID   *int64
-	ActorName     string
-	TenantVisible bool
-	CreatedAt     time.Time
+	ID              int64
+	TaskID          *int64
+	ResidentVisible bool
+	Kind            string
+	Body            string
+	Data            map[string]any
+	ActorUserID     *int64
+	ActorName       string
+	TenantVisible   bool
+	CreatedAt       time.Time
 }
 
 // NewTicket is a ticket to create. ContactID is set when a tenant raises
@@ -69,6 +79,8 @@ type TicketEvent struct {
 // contact, and must be active. PendingFileIDs are the raiser's own pending
 // uploads to attach.
 type NewTicket struct {
+	WorkType       string // empty means WorkRepair
+	Strata         bool   // share with the property's strata scheme
 	PropertyID     int64
 	LeaseID        *int64
 	ContactID      *int64
@@ -112,9 +124,13 @@ const ticketSelect = `
 		coalesce(rc.name, ru.name, ''), t.supplier_contact_id, coalesce(sc.name, ''),
 		t.title, t.description, t.category, t.urgency, t.status, t.access_notes, t.cancel_reason,
 		(SELECT count(*) FROM maintenance_ticket_files f WHERE f.ticket_id = t.id),
-		t.viewed_at, t.completed_at, t.cancelled_at, t.created_at
+		t.viewed_at, t.completed_at, t.cancelled_at, t.created_at,
+		t.work_type, t.strata_scheme_id, coalesce(ss.name, ''),
+		(SELECT count(*) FROM maintenance_tasks k WHERE k.ticket_id = t.id AND k.status IN ('todo', 'in_progress')),
+		(SELECT min(k.due_on) FROM maintenance_tasks k WHERE k.ticket_id = t.id AND k.status IN ('todo', 'in_progress'))
 	FROM maintenance_tickets t
 	JOIN properties p ON p.id = t.property_id
+	LEFT JOIN strata_schemes ss ON ss.id = t.strata_scheme_id
 	LEFT JOIN contacts rc ON rc.id = t.raised_by_contact_id
 	LEFT JOIN users ru ON ru.id = t.raised_by_user_id
 	LEFT JOIN contacts sc ON sc.id = t.supplier_contact_id`
@@ -125,8 +141,13 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	err := row.Scan(&t.ID, &t.OrgID, &ref, &t.PropertyID, &t.PropertyAddress, &t.LeaseID,
 		&t.RaisedByContactID, &t.RaisedByUserID, &t.RaisedByName, &t.SupplierContactID, &t.SupplierName,
 		&t.Title, &t.Description, &t.Category, &t.Urgency, &t.Status, &t.AccessNotes, &t.CancelReason,
-		&t.FileCount, &t.ViewedAt, &t.CompletedAt, &t.CancelledAt, &t.CreatedAt)
-	t.Ref = fmt.Sprintf("R-%04d", ref)
+		&t.FileCount, &t.ViewedAt, &t.CompletedAt, &t.CancelledAt, &t.CreatedAt,
+		&t.WorkType, &t.StrataSchemeID, &t.StrataSchemeName, &t.OpenTaskCount, &t.NextDueOn)
+	prefix := "W"
+	if t.WorkType == WorkRepair {
+		prefix = "R"
+	}
+	t.Ref = fmt.Sprintf("%s-%04d", prefix, ref)
 	return t, err
 }
 
@@ -179,7 +200,20 @@ func CreateTicket(ctx context.Context, tx core.Querier, orgID int64, in NewTicke
 	in.Title = strings.TrimSpace(in.Title)
 	in.Description = strings.TrimSpace(in.Description)
 	in.AccessNotes = strings.TrimSpace(in.AccessNotes)
+	if in.WorkType == "" {
+		in.WorkType = WorkRepair
+	}
+	status := "new"
+	if in.WorkType != WorkRepair {
+		in.Category, status = "other", "open"
+	}
 	switch {
+	case !oneOf(in.WorkType, WorkTypes):
+		return Ticket{}, invalid("unknown work type %q", in.WorkType)
+	case in.WorkType != WorkRepair && (in.LeaseID != nil || in.ContactID != nil):
+		return Ticket{}, invalid("only repairs can be on a lease")
+	case in.WorkType == WorkRepair && in.Strata:
+		return Ticket{}, invalid("repairs cannot be shared with strata residents")
 	case in.Title == "" || len([]rune(in.Title)) > 120:
 		return Ticket{}, invalid("title must be 1 to 120 characters")
 	case in.Description == "" || len([]rune(in.Description)) > 4000:
@@ -225,6 +259,14 @@ func CreateTicket(ctx context.Context, tx core.Querier, orgID int64, in NewTicke
 		}
 	}
 
+	var schemeID *int64
+	if in.Strata {
+		var err error
+		if schemeID, err = propertyScheme(ctx, tx, orgID, in.PropertyID); err != nil {
+			return Ticket{}, err
+		}
+	}
+
 	var refNo int
 	if err := tx.QueryRow(ctx, `UPDATE orgs SET maintenance_seq = maintenance_seq + 1 WHERE id = $1 RETURNING maintenance_seq`, orgID).Scan(&refNo); err != nil {
 		return Ticket{}, err
@@ -232,10 +274,10 @@ func CreateTicket(ctx context.Context, tx core.Querier, orgID int64, in NewTicke
 	var id int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO maintenance_tickets (org_id, ref_no, property_id, lease_id, raised_by_contact_id, raised_by_user_id,
-			title, description, category, urgency, access_notes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+			title, description, category, urgency, access_notes, work_type, strata_scheme_id, status)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
 		orgID, refNo, in.PropertyID, in.LeaseID, in.ContactID, in.UserID,
-		in.Title, in.Description, in.Category, in.Urgency, in.AccessNotes,
+		in.Title, in.Description, in.Category, in.Urgency, in.AccessNotes, in.WorkType, schemeID, status,
 	).Scan(&id); err != nil {
 		return Ticket{}, err
 	}
@@ -286,6 +328,7 @@ func CreateTicket(ctx context.Context, tx core.Querier, orgID int64, in NewTicke
 	}
 	if err := core.Audit(ctx, tx, orgID, &in.UserID, "maintenance_ticket", id, "create", map[string]any{
 		"property_id": in.PropertyID, "lease_id": in.LeaseID, "urgency": in.Urgency, "category": in.Category,
+		"work_type": in.WorkType, "strata_scheme_id": schemeID,
 	}); err != nil {
 		return Ticket{}, err
 	}
@@ -318,14 +361,22 @@ func lockTicket(ctx context.Context, tx core.Querier, orgID, id int64) (Ticket, 
 }
 
 func addEvent(ctx context.Context, tx core.Querier, orgID, ticketID int64, kind string, actor *int64, body string, data map[string]any, tenantVisible bool) (TicketEvent, error) {
+	return addTaskEvent(ctx, tx, orgID, ticketID, nil, kind, actor, body, data, tenantVisible)
+}
+
+// addTaskEvent is addEvent for an event about task taskID (nil: the whole
+// item). Only a repair's events are ever tenant-visible.
+func addTaskEvent(ctx context.Context, tx core.Querier, orgID, ticketID int64, taskID *int64, kind string, actor *int64, body string, data map[string]any, tenantVisible bool) (TicketEvent, error) {
 	if data == nil {
 		data = map[string]any{}
 	}
-	ev := TicketEvent{Kind: kind, Body: body, Data: data, ActorUserID: actor, TenantVisible: tenantVisible}
+	ev := TicketEvent{Kind: kind, Body: body, Data: data, ActorUserID: actor, TaskID: taskID}
 	err := tx.QueryRow(ctx, `
-		INSERT INTO maintenance_events (org_id, ticket_id, kind, actor_user_id, body, data, tenant_visible)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, created_at`,
-		orgID, ticketID, kind, actor, body, data, tenantVisible).Scan(&ev.ID, &ev.CreatedAt)
+		INSERT INTO maintenance_events (org_id, ticket_id, kind, actor_user_id, body, data, tenant_visible, task_id)
+		VALUES ($1, $2, $3, $4, $5, $6,
+			$7 AND (SELECT work_type = 'repair' FROM maintenance_tickets WHERE id = $2), $8)
+		RETURNING id, created_at, tenant_visible`,
+		orgID, ticketID, kind, actor, body, data, tenantVisible, taskID).Scan(&ev.ID, &ev.CreatedAt, &ev.TenantVisible)
 	return ev, err
 }
 
@@ -415,6 +466,15 @@ func closeTicket(ctx context.Context, tx core.Querier, orgID, id, userID int64, 
 	if t.Terminal() || (byTenant && t.Status != "new" && t.Status != "viewed") {
 		return Ticket{}, core.ErrInvalidState
 	}
+	if to == "completed" && t.OpenTaskCount > 0 {
+		return Ticket{}, &core.PublicError{Err: core.ErrInvalidState, Msg: "finish or cancel the open tasks first"}
+	}
+	if to == "cancelled" {
+		if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET status = 'cancelled'
+			WHERE org_id = $1 AND ticket_id = $2 AND status IN ('todo', 'in_progress')`, orgID, id); err != nil {
+			return Ticket{}, err
+		}
+	}
 	if err := beforeClose(ctx, tx, orgID, id, userID); err != nil {
 		return Ticket{}, err
 	}
@@ -460,7 +520,20 @@ func AddTicketEvent(ctx context.Context, tx core.Querier, orgID, ticketID int64,
 	if ev.Kind == "comment" && t.Terminal() {
 		return TicketEvent{}, core.ErrInvalidState
 	}
-	out, err := addEvent(ctx, tx, orgID, ticketID, ev.Kind, ev.ActorUserID, body, nil, ev.Kind == "comment")
+	if ev.Kind == "comment" && t.WorkType != WorkRepair {
+		return TicketEvent{}, invalid("only repairs have tenant messages")
+	}
+	if ev.TaskID != nil {
+		if ev.Kind != "note" {
+			return TicketEvent{}, invalid("only notes can be about a task")
+		}
+		if _, err := getTask(ctx, tx, orgID, ticketID, *ev.TaskID); errors.Is(err, core.ErrNotFound) {
+			return TicketEvent{}, invalid("task is not on this item")
+		} else if err != nil {
+			return TicketEvent{}, err
+		}
+	}
+	out, err := addTaskEvent(ctx, tx, orgID, ticketID, ev.TaskID, ev.Kind, ev.ActorUserID, body, nil, ev.Kind == "comment")
 	if err != nil {
 		return TicketEvent{}, err
 	}
@@ -521,7 +594,8 @@ func SavePendingFile(ctx context.Context, tx core.Querier, orgID, userID int64, 
 // tenantView only tenant-visible events.
 func ListTicketEvents(ctx context.Context, q core.Querier, orgID, ticketID int64, tenantView bool) ([]TicketEvent, error) {
 	rows, err := q.Query(ctx, `
-		SELECT e.id, e.kind, e.body, e.data, e.actor_user_id, coalesce(u.name, ''), e.tenant_visible, e.created_at
+		SELECT e.id, e.kind, e.body, e.data, e.actor_user_id, coalesce(u.name, ''), e.tenant_visible, e.created_at,
+			e.task_id, e.resident_visible
 		FROM maintenance_events e LEFT JOIN users u ON u.id = e.actor_user_id
 		WHERE e.org_id = $1 AND e.ticket_id = $2 AND (e.tenant_visible OR NOT $3)
 		ORDER BY e.created_at, e.id`, orgID, ticketID, tenantView)
@@ -532,7 +606,8 @@ func ListTicketEvents(ctx context.Context, q core.Querier, orgID, ticketID int64
 	out := []TicketEvent{}
 	for rows.Next() {
 		var ev TicketEvent
-		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Body, &ev.Data, &ev.ActorUserID, &ev.ActorName, &ev.TenantVisible, &ev.CreatedAt); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Body, &ev.Data, &ev.ActorUserID, &ev.ActorName, &ev.TenantVisible, &ev.CreatedAt,
+			&ev.TaskID, &ev.ResidentVisible); err != nil {
 			return nil, err
 		}
 		out = append(out, ev)
@@ -581,17 +656,17 @@ type RepairsSummary struct {
 	Items     []RepairItem `json:"items"`
 }
 
-// OpenRepairs summarises orgID's open tickets, most urgent first, then new
+// OpenRepairs summarises orgID's open repairs (no other work type), most urgent first, then new
 // before acknowledged, then oldest first.
 func OpenRepairs(ctx context.Context, q core.Querier, orgID int64) (RepairsSummary, error) {
 	s := RepairsSummary{Items: []RepairItem{}}
-	if err := q.QueryRow(ctx, `SELECT count(*) FROM maintenance_tickets WHERE org_id = $1 AND status NOT IN ('completed', 'cancelled')`, orgID).Scan(&s.OpenCount); err != nil {
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM maintenance_tickets WHERE org_id = $1 AND work_type = 'repair' AND status NOT IN ('completed', 'cancelled')`, orgID).Scan(&s.OpenCount); err != nil {
 		return s, err
 	}
 	rows, err := q.Query(ctx, `
 		SELECT t.id, t.property_id, coalesce(nullif(p.address, ''), p.name), t.ref_no, t.title, t.urgency, t.status
 		FROM maintenance_tickets t JOIN properties p ON p.id = t.property_id
-		WHERE t.org_id = $1 AND t.status NOT IN ('completed', 'cancelled')
+		WHERE t.org_id = $1 AND t.work_type = 'repair' AND t.status NOT IN ('completed', 'cancelled')
 		ORDER BY CASE t.urgency WHEN 'urgent' THEN 0 WHEN 'soon' THEN 1 ELSE 2 END,
 			t.status <> 'new', t.created_at, t.id
 		LIMIT 5`, orgID)

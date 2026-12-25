@@ -63,10 +63,13 @@ type Seed struct {
 	Leases          map[string]SeedLease          `yaml:"leases"`
 	Payments        map[string]SeedPayment        `yaml:"payments"`
 	Tickets         map[string]SeedTicket         `yaml:"tickets"`
-	Projects        map[string]SeedProject        `yaml:"projects"`
-	Tasks           map[string]SeedTask           `yaml:"tasks"`
-	Invites         map[string]SeedInvite         `yaml:"invites"`
-	Settings        map[string]SeedSettings       `yaml:"settings"` // key is the org slug
+	// Work are work items other than repairs, seeded after Tickets.
+	Work      map[string]SeedWork     `yaml:"work"`
+	WorkTasks map[string]SeedWorkTask `yaml:"work_tasks"`
+	Projects  map[string]SeedProject  `yaml:"projects"`
+	Tasks     map[string]SeedTask     `yaml:"tasks"`
+	Invites   map[string]SeedInvite   `yaml:"invites"`
+	Settings  map[string]SeedSettings `yaml:"settings"` // key is the org slug
 	// Welcome is a client contact's welcome note, keyed by seed contact.
 	Welcome   map[string]string            `yaml:"welcome"`
 	Checklist map[string]SeedChecklistItem `yaml:"checklist"`
@@ -261,6 +264,34 @@ type SeedTicket struct {
 	Visit    bool   `yaml:"visit"`
 }
 
+// SeedWork is a work item other than a repair on the seed property
+// Property. Type defaults to planned; Strata shares it with the property's
+// scheme. Status is set directly (default open).
+type SeedWork struct {
+	Org      string `yaml:"org"`
+	Property string `yaml:"property"`
+	Type     string `yaml:"type"`
+	Title    string `yaml:"title"`
+	Strata   bool   `yaml:"strata"`
+	Status   string `yaml:"status"`
+	// Note adds a staff-only note named "<work>_note"; SharedNote one
+	// shared with residents, named "<work>_shared".
+	Note       string `yaml:"note"`
+	SharedNote string `yaml:"shared_note"`
+}
+
+// SeedWorkTask is a task of the seed work item Work. Due is YYYY-MM-DD, or
+// "today" in UTC (the case runner's timezone). Note and SharedNote are as
+// in SeedWork, about this task.
+type SeedWorkTask struct {
+	Work       string `yaml:"work"`
+	Title      string `yaml:"title"`
+	Due        string `yaml:"due"`
+	Status     string `yaml:"status"`
+	Note       string `yaml:"note"`
+	SharedNote string `yaml:"shared_note"`
+}
+
 // SeedPayment is a bank-transfer payment of Amount against the Period-th
 // (0-based) rent invoice of the seed lease Lease, which needs rent_run.
 type SeedPayment struct {
@@ -416,6 +447,24 @@ func (s Seed) seedNames() map[string]string {
 		}
 	}
 	add("visits", visits)
+	add("work", sortedKeys(s.Work))
+	add("work_tasks", sortedKeys(s.WorkTasks))
+	var notes []string
+	addNotes := func(name, note, shared string) {
+		if note != "" {
+			notes = append(notes, name+"_note")
+		}
+		if shared != "" {
+			notes = append(notes, name+"_shared")
+		}
+	}
+	for _, name := range sortedKeys(s.Work) {
+		addNotes(name, s.Work[name].Note, s.Work[name].SharedNote)
+	}
+	for _, name := range sortedKeys(s.WorkTasks) {
+		addNotes(name, s.WorkTasks[name].Note, s.WorkTasks[name].SharedNote)
+	}
+	add("work notes", notes)
 	add("projects", sortedKeys(s.Projects))
 	add("tasks", sortedKeys(s.Tasks))
 	add("invites", sortedKeys(s.Invites))
@@ -473,6 +522,8 @@ func (f File) Validate() error {
 		{"leases", sortedKeys(s.Leases)},
 		{"payments", sortedKeys(s.Payments)},
 		{"tickets", sortedKeys(s.Tickets)},
+		{"work", sortedKeys(s.Work)},
+		{"work_tasks", sortedKeys(s.WorkTasks)},
 		{"projects", sortedKeys(s.Projects)},
 		{"tasks", sortedKeys(s.Tasks)},
 		{"invites", sortedKeys(s.Invites)},
@@ -758,6 +809,34 @@ func (f File) Validate() error {
 		case "", "new", "viewed", "assigned", "scheduled", "completed", "cancelled":
 		default:
 			seedErr("%s: unknown status %q", where, tk.Status)
+		}
+	}
+	for _, name := range sortedKeys(s.Work) {
+		wk := s.Work[name]
+		where := "work." + name
+		checkOrg(where, wk.Org)
+		if p, ok := s.Properties[wk.Property]; !ok || p.Org != wk.Org {
+			seedErr("%s: property: unknown property %q in org %q", where, wk.Property, wk.Org)
+		} else if wk.Strata && p.StrataScheme == "" {
+			seedErr("%s: strata needs a property in a strata scheme", where)
+		}
+		if wk.Title == "" {
+			seedErr("%s: title is required", where)
+		}
+	}
+	for _, name := range sortedKeys(s.WorkTasks) {
+		k := s.WorkTasks[name]
+		where := "work_tasks." + name
+		if _, ok := s.Work[k.Work]; !ok {
+			seedErr("%s: work: unknown work item %q", where, k.Work)
+		}
+		if k.Title == "" {
+			seedErr("%s: title is required", where)
+		}
+		if k.Due != "" && k.Due != "today" {
+			if _, err := time.Parse(time.DateOnly, k.Due); err != nil {
+				seedErr("%s: due %q is not YYYY-MM-DD or today", where, k.Due)
+			}
 		}
 	}
 	for _, name := range sortedKeys(s.Projects) {
