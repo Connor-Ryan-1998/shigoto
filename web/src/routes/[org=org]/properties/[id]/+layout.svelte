@@ -20,7 +20,7 @@
 		{ href: `${base}/bills`, label: 'Bills' },
 		{ href: `${base}/depreciation`, label: 'Depreciation' },
 		{ href: `${base}/notes`, label: 'Notes' },
-		{ href: `${base}/maintenance`, label: 'Maintenance' }
+		{ href: `${base}/maintenance`, label: 'Work' }
 	]);
 	const path = $derived(page.url?.pathname ?? '');
 	const current = (href: string) => path === href || (href !== base && path.startsWith(`${href}/`));

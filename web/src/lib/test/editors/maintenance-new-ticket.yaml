@@ -3,7 +3,7 @@ component: NewTicketDialog
 props: {open: true, org: acme, propertyId: "1"}
 callbacks: [oncreated]
 fill: {Title: Gutters overflowing, Description: Water over the back door}
-submit: Create repair
+submit: Create
 request: POST /api/v1/orgs/acme/properties/1/maintenance
 contract:
   blocks_duplicate_submit: true

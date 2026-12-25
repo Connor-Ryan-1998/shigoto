@@ -1,0 +1,14 @@
+id: work-task-edit
+component: TaskDialog
+props: {open: true, org: acme, ticketId: 7, task: {id: 5, title: Chase quotes, details: "", due_on: "2026-12-31", status: todo, overdue: false}}
+callbacks: [onsaved]
+fill: {Status: done}
+submit: Save task
+request: PUT /api/v1/orgs/acme/maintenance/7/tasks/5
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

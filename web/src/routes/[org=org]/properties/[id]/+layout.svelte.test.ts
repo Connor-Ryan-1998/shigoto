@@ -28,7 +28,7 @@ it('titles the page with the property and marks the active section', async () =>
 		['Bills', '/acme/properties/1/bills', 'page'],
 		['Depreciation', '/acme/properties/1/depreciation', null],
 		['Notes', '/acme/properties/1/notes', null],
-		['Maintenance', '/acme/properties/1/maintenance', null]
+		['Work', '/acme/properties/1/maintenance', null]
 	]);
 	expect(screen.getByRole('link', { name: 'Back to properties' }).getAttribute('href')).toBe('/acme/properties');
 	expect(screen.getByText('Tab body')).toBeTruthy();
@@ -38,7 +38,7 @@ it('shows the Strata tab only for a linked property', async () => {
 	mockApi({ 'GET /api/v1/orgs/acme/properties/1': { id: 1, name: 'Cottage', strata_scheme: scheme } });
 	setPage({ params: { org: 'acme', id: '1' }, url: '/acme/properties/1/strata' });
 	render(Layout, { children });
-	await waitFor(() => expect(tabs()).toEqual(['Details', 'Strata', 'Bills', 'Depreciation', 'Notes', 'Maintenance']));
+	await waitFor(() => expect(tabs()).toEqual(['Details', 'Strata', 'Bills', 'Depreciation', 'Notes', 'Work']));
 	expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('href')).toBe('/acme/properties/1/strata');
 	expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('aria-current')).toBe('page');
 });

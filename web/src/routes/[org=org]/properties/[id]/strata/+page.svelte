@@ -7,6 +7,7 @@
 	import ChairpersonCard from '../../../../../lib/modules/property/strata/ChairpersonCard.svelte';
 	import SecretaryCard from '../../../../../lib/modules/property/strata/SecretaryCard.svelte';
 	import TreasurerCard from '../../../../../lib/modules/property/strata/TreasurerCard.svelte';
+	import WorkCard from '../../../../../lib/modules/property/strata/WorkCard.svelte';
 	import DocumentsCard from '../../../../../lib/modules/property/strata/DocumentsCard.svelte';
 	import ComplianceCard from '../../../../../lib/modules/property/strata/ComplianceCard.svelte';
 	import type { StrataScheme } from '../../../../../lib/modules/property/types';
@@ -65,6 +66,7 @@
 					<p>{scheme.cts_number ? `CTS ${scheme.cts_number}` : 'No CTS number'}</p>
 					{#if sharedWith.length}<p class="text-base-content/70">Shared with: {sharedWith.join(', ')}</p>{/if}
 				</section>
+				<WorkCard {org} {scheme} />
 				{#if !holdsAny}
 					<p class="text-base-content/70">You don't hold any committee positions in this scheme.</p>
 					<a class="link link-primary" href={details}>Choose positions on Details</a>

@@ -24,7 +24,7 @@ cases:
   - name: staff list a property's work with its next due task
     as: [owner, staff, bookkeeper]
     request: {method: GET, path: "/api/v1/orgs/acme/properties/{unit}/maintenance"}
-    expect: {status: 200, body: [{id: "{w_strata}", ref: W-0002, work_type: insurance, status: open, strata_scheme: {id: "{scheme}", name: Harbour View}, open_task_count: 1, next_due_on: "2020-01-31", overdue: true}]}
+    expect: {status: 200, body: [{id: "{w_strata}", ref: W-0003, work_type: insurance, status: open, strata_scheme: {id: "{scheme}", name: Harbour View}, open_task_count: 1, next_due_on: "2020-01-31", overdue: true}]}
 
   - name: staff open work with tasks and staff-only notes
     as: [owner, bookkeeper]

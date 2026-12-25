@@ -23,10 +23,11 @@
 	// owner/staff/bookkeeper memberships).
 	const staffOrg = $derived(session.me?.orgs.find((o) => !o.portal) ?? null);
 
-	// Strata members review one scheme: summary, register and forecast. The
-	// longest matching link is the current one (Strata is a prefix of both).
+	// Strata members review one scheme: summary, work, register and forecast. The
+	// longest matching link is the current one (Strata is a prefix of the rest).
 	const strataLinks = $derived([
 		[`/portal/${org}/strata`, 'Strata'],
+		[`/portal/${org}/strata/work`, 'Work'],
 		[`/portal/${org}/strata/assets`, 'Assets'],
 		[`/portal/${org}/strata/forecast`, 'Forecast']
 	] as const);

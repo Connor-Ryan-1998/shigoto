@@ -1,0 +1,14 @@
+id: work-new
+component: NewTicketDialog
+props: {open: true, org: acme, propertyId: "1", inStrata: true}
+callbacks: [oncreated]
+fill: {Work type: insurance, Title: Insurance Remediation, Description: Water ingress claim, Share with strata residents: "true"}
+submit: Create
+request: POST /api/v1/orgs/acme/properties/1/maintenance
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

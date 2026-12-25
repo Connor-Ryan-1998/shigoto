@@ -1,0 +1,18 @@
+id: work-edit
+component: EditWorkDialog
+props:
+  open: true
+  org: acme
+  inStrata: true
+  item: {id: 7, work_type: insurance, title: Insurance, description: Claim, urgency: routine, status: open, strata_scheme: null}
+callbacks: [onsaved]
+fill: {Title: Insurance Remediation, Status: in_progress, Share with strata residents: "true"}
+submit: Save work
+request: PUT /api/v1/orgs/acme/maintenance/7
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

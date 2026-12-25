@@ -18,6 +18,8 @@ import InsuranceDialog from '../modules/property/InsuranceDialog.svelte';
 import DepreciationItemDialog from '../modules/property/DepreciationItemDialog.svelte';
 import Item21MappingDialog from '../modules/property/Item21MappingDialog.svelte';
 import NewTicketDialog from '../modules/property/NewTicketDialog.svelte';
+import EditWorkDialog from '../modules/property/EditWorkDialog.svelte';
+import TaskDialog from '../modules/property/TaskDialog.svelte';
 import AssignSupplierDialog from '../modules/property/AssignSupplierDialog.svelte';
 import TicketMessageDialog from '../modules/property/TicketMessageDialog.svelte';
 import PortalRepairNewPage from '../../routes/portal/[org]/repairs/new/+page.svelte';
@@ -47,6 +49,8 @@ export const components = {
 	ChecklistItemDialog,
 	WelcomeDialog,
 	AssignSupplierDialog,
+	EditWorkDialog,
+	TaskDialog,
 	NewTicketDialog,
 	RequestChangeDialog,
 	TicketMessageDialog,

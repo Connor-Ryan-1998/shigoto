@@ -1,7 +1,8 @@
-// Repair (maintenance) ticket types and labels, shared by the staff
-// property pages and the portal (internal/property/routes_maintenance.go).
+// Work item types and labels. Repairs (tickets) are shared by the staff
+// property pages and the tenant portal; the other work types are staff-only
+// unless marked strata (internal/property/routes_{maintenance,work}.go).
 
-export type TicketStatus = 'new' | 'viewed' | 'assigned' | 'scheduled' | 'completed' | 'cancelled';
+export type TicketStatus = 'new' | 'viewed' | 'assigned' | 'scheduled' | 'open' | 'in_progress' | 'completed' | 'cancelled';
 export type Urgency = 'routine' | 'soon' | 'urgent';
 
 export type Ticket = {
@@ -26,6 +27,45 @@ export type Ticket = {
 	cancelled_at: string | null;
 };
 
+export type WorkType = 'repair' | 'planned' | 'insurance' | 'compliance' | 'other';
+
+// WorkItem is a ticket as staff see it.
+export type WorkItem = Ticket & {
+	work_type: WorkType;
+	strata_scheme: { id: number; name: string } | null;
+	open_task_count: number;
+	next_due_on: string | null;
+	overdue: boolean;
+};
+
+export type TaskStatus = 'todo' | 'in_progress' | 'done' | 'cancelled';
+export type WorkTask = {
+	id: number;
+	title: string;
+	details: string;
+	due_on: string | null;
+	status: TaskStatus;
+	overdue: boolean;
+};
+
+export const WORK_TYPE_LABEL: Record<WorkType, string> = {
+	repair: 'Repair',
+	planned: 'Planned maintenance',
+	insurance: 'Insurance',
+	compliance: 'Compliance',
+	other: 'Other'
+};
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
+export const TASK_STATUS_TONE: Record<TaskStatus, 'info' | 'warning' | 'success' | 'danger'> = {
+	todo: 'warning',
+	in_progress: 'info',
+	done: 'success',
+	cancelled: 'danger'
+};
+
+// STRATA_HINT says what marking an item strata shares.
+export const STRATA_HINT = 'Residents will see the title, description, status and tasks. Notes stay staff-only until you share them.';
+
 export type TicketEvent = {
 	id: number;
 	kind: string;
@@ -33,6 +73,8 @@ export type TicketEvent = {
 	data: Record<string, unknown>;
 	actor_name: string;
 	tenant_visible: boolean;
+	task_id?: number | null;
+	resident_visible?: boolean;
 	created_at: string;
 };
 
@@ -58,6 +100,8 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
 	viewed: 'Viewed',
 	assigned: 'Tradesperson assigned',
 	scheduled: 'Visit scheduled',
+	open: 'Open',
+	in_progress: 'In progress',
 	completed: 'Completed',
 	cancelled: 'Cancelled'
 };
@@ -66,20 +110,23 @@ export const STATUS_TONE: Record<TicketStatus, 'info' | 'warning' | 'success' | 
 	viewed: 'info',
 	assigned: 'info',
 	scheduled: 'info',
+	open: 'warning',
+	in_progress: 'info',
 	completed: 'success',
 	cancelled: 'danger'
 };
 
-// EVENT_LABEL is the timeline wording for each event kind.
-export function eventLabel(e: TicketEvent): string {
+// eventLabel is the timeline wording for each event kind. Only a repair is
+// a request someone sent in.
+export function eventLabel(e: TicketEvent, repair = true): string {
 	switch (e.kind) {
-		case 'created': return 'Request received';
+		case 'created': return repair ? 'Request received' : 'Created';
 		case 'viewed': return 'Viewed by your property manager';
 		case 'assigned': return `Tradesperson assigned${e.data?.supplier ? `: ${e.data.supplier}` : ''}`;
 		case 'completed': return 'Completed';
 		case 'cancelled': return 'Cancelled';
 		case 'comment': return 'Message';
-		case 'note': return 'Internal note';
+		case 'note': return repair ? 'Internal note' : 'Note';
 		case 'file_added': return 'Photo or recording added';
 		default: return e.kind.replaceAll('_', ' ');
 	}

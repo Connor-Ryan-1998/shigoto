@@ -23,11 +23,12 @@ beforeEach(() => {
 });
 
 describe('portal layout', () => {
-	it('gives strata members Strata, Assets and Forecast and nothing else', () => {
+	it('gives strata members Strata, Work, Assets and Forecast and nothing else', () => {
 		setPage({ params: { org: 'acme' }, url: new URL('http://localhost/portal/acme/strata/assets') });
 		session.setMe(meWithOrgs([{ slug: 'acme', name: 'Acme', role: 'strata_member', portal: true }]));
 		render(Layout, { children: childSnippet() });
 		expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('href')).toBe('/portal/acme/strata');
+		expect(screen.getByRole('link', { name: 'Work' }).getAttribute('href')).toBe('/portal/acme/strata/work');
 		expect(screen.getByRole('link', { name: 'Assets' }).getAttribute('aria-current')).toBe('page');
 		expect(screen.getByRole('link', { name: 'Strata' }).getAttribute('aria-current')).toBeNull();
 		expect(screen.getByRole('link', { name: 'Forecast' }).getAttribute('href')).toBe('/portal/acme/strata/forecast');

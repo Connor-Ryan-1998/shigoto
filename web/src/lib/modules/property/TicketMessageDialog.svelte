@@ -15,10 +15,18 @@
 		cancel: { title: 'Cancel repair', label: 'Reason', submit: 'Cancel repair', required: true, hint: 'Tenants see this reason.' },
 		cancel_visit: { title: 'Cancel visit', label: 'Reason (optional)', submit: 'Cancel visit', required: false, hint: 'Tenants see this reason.' }
 	};
+	// Work other than repairs has no tenants, and nothing typed here is
+	// shared until staff share the saved note.
+	const WORK_COPY: Partial<typeof COPY> = {
+		note: { ...COPY.note, hint: 'Only staff see notes until you share them.' },
+		complete: { ...COPY.complete, hint: 'Only staff see this note.' },
+		cancel: { ...COPY.cancel, title: 'Cancel work', submit: 'Cancel work', hint: 'Only staff see this reason. Open tasks are cancelled too.' }
+	};
 
-	let { open = $bindable(false), org, ticketId, visitId, action, onsaved }: { open?: boolean; org: string; ticketId: number; visitId?: number; action: MessageAction; onsaved: () => void } = $props();
+	let { open = $bindable(false), org, ticketId, visitId, task, repair = true, action, onsaved }: { open?: boolean; org: string; ticketId: number; visitId?: number; task?: { id: number; title: string } | null; repair?: boolean; action: MessageAction; onsaved: () => void } = $props();
 
-	const copy = $derived(COPY[action]);
+	const copy = $derived((!repair && WORK_COPY[action]) || COPY[action]);
+	const title = $derived(action === 'note' && task ? `Add note: ${task.title}` : copy.title);
 	let text = $state('');
 	let error = $state('');
 	let busy = $state(false);
@@ -30,7 +38,7 @@
 		busy = true; error = '';
 		const base = `/api/v1/orgs/${org}/maintenance/${ticketId}`;
 		try {
-			if (action === 'note' || action === 'comment') await api('POST', `${base}/events`, { kind: action, body: text });
+			if (action === 'note' || action === 'comment') await api('POST', `${base}/events`, { kind: action, body: text, ...(action === 'note' && task ? { task_id: task.id } : {}) });
 			else if (action === 'complete') await api('POST', `${base}/complete`, { note: text });
 			else if (action === 'cancel_visit') await api('POST', `${base}/visits/${visitId}/cancel`, { reason: text });
 			else await api('POST', `${base}/cancel`, { reason: text });
@@ -44,7 +52,7 @@
 	}
 </script>
 
-<Dialog bind:open title={copy.title} {busy}>
+<Dialog bind:open {title} {busy}>
 	{#snippet children({ close })}
 		<form class="flex flex-col gap-3" onsubmit={submit}>
 			{#if error}<p class="alert alert-error alert-soft" role="alert">{error}</p>{/if}
