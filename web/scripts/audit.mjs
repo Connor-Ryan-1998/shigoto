@@ -5,18 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const exceptions = [
-	{
-		advisory: 'GHSA-fc5q-39xc-vjpf',
-		package: 'picomatch',
-		expires: '2026-12-18',
-		owner: 'Connor Ryan',
-		reason:
-			'Build/test tooling only (vite, vitest, svelte-check, tinyglobby) matching repository-controlled ' +
-			'globs. Not in the shipped bundle or Go binary. picomatch 4.0.7 is the latest release and is ' +
-			'affected; no fixed version exists. High severity, so the expiry is short.'
-	}
-];
+const exceptions = [];
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
