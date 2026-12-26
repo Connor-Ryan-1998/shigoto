@@ -12,8 +12,9 @@ import (
 	"shigoto/internal/core"
 )
 
-// mulDivRound keeps intermediate products and rounding exact for valid int64 totals.
-func mulDivRound(a, b, d int64) int64 {
+// MulDivRound returns a*b/d rounded half away from zero, keeping the
+// intermediate product exact for valid int64 totals. d must be positive.
+func MulDivRound(a, b, d int64) int64 {
 	var n, denominator big.Int
 	n.Mul(big.NewInt(a), big.NewInt(b))
 	sign := n.Sign()
@@ -69,13 +70,13 @@ func Allocate(payment core.Cents, lines []AllocLine) []Share {
 		case i == len(lines)-1:
 			incl = payment - allocated
 		case invoiceTotal != 0:
-			incl = core.Cents(mulDivRound(int64(payment), int64(lineTotals[i]), int64(invoiceTotal)))
+			incl = core.Cents(MulDivRound(int64(payment), int64(lineTotals[i]), int64(invoiceTotal)))
 		}
 		allocated += incl
 
 		var gst core.Cents
 		if lineTotals[i] != 0 {
-			gst = core.Cents(mulDivRound(int64(incl), int64(l.GST), int64(lineTotals[i])))
+			gst = core.Cents(MulDivRound(int64(incl), int64(l.GST), int64(lineTotals[i])))
 		}
 
 		shares[i] = Share{Line: l, Incl: incl, GST: gst, Ex: incl - gst}

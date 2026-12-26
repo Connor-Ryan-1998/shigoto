@@ -1,0 +1,106 @@
+# yearUse(from, to, today, settlement, leases, stays): how each day of a
+# financial year was used and the year's claimable share. The year defaults
+# to FY2027 (2026-07-01 to 2027-06-30) and today to the day after it ends.
+# Segments are [state, from, days, owner_bp, claim_bp]; claims are cents.
+- name: leased all year with a half-year stay using half the home
+  leases: [{from: "2026-01-05"}]
+  stays: [{from: "2026-07-01", to: "2026-12-31", bp: 5000}]
+  want:
+    days: 365
+    claim_day_bp: 2730000
+    claim_bp: 7479
+    segments:
+      - {state: shared, from: "2026-07-01", days: 184, owner_bp: 5000, claim_bp: 5000}
+      - {state: rented, from: "2027-01-01", days: 181, owner_bp: 0, claim_bp: 10000}
+    claims:
+      - {label: interest, amount: 2400000, want: 1795068}
+      - {label: insurance, amount: -120000, want: -89753}
+      - {label: agent_fees, amount: 200000, want: 200000}
+      - {label: advertising, amount: 200000, want: 200000}
+
+- name: owner stay without a lease claims nothing
+  stays: [{from: "2026-07-01", to: "2027-06-30", bp: 5000}]
+  want:
+    days: 365
+    segments: [{state: owner, from: "2026-07-01", days: 365, owner_bp: 5000}]
+    claims: [{label: interest, amount: 2400000, want: 0}]
+
+- name: neither lease nor stay is vacant and fully claimable
+  want:
+    days: 365
+    claim_day_bp: 3650000
+    claim_bp: 10000
+    segments: [{state: vacant, from: "2026-07-01", days: 365, claim_bp: 10000}]
+
+- name: an open stay from an earlier year counts only this year's days
+  leases: [{from: "2024-01-01"}]
+  stays: [{from: "2025-01-01", bp: 4000}]
+  want:
+    days: 365
+    claim_day_bp: 2190000
+    claim_bp: 6000
+    segments: [{state: shared, from: "2026-07-01", days: 365, owner_bp: 4000, claim_bp: 6000}]
+
+- name: rooms let on separate leases count each day once
+  leases: [{from: "2026-01-05"}, {from: "2026-06-01", to: "2027-12-31"}]
+  want:
+    days: 365
+    claim_day_bp: 3650000
+    claim_bp: 10000
+    segments: [{state: rented, from: "2026-07-01", days: 365, claim_bp: 10000}]
+
+- name: days after a termination are vacant
+  leases: [{from: "2026-01-05", to: "2026-12-31"}]
+  want:
+    days: 365
+    claim_day_bp: 3650000
+    claim_bp: 10000
+    segments:
+      - {state: rented, from: "2026-07-01", days: 184, claim_bp: 10000}
+      - {state: vacant, from: "2027-01-01", days: 181, claim_bp: 10000}
+
+- name: counting starts at a settlement inside the year
+  settlement: "2027-01-01"
+  leases: [{from: "2027-01-01"}]
+  want:
+    days: 181
+    claim_day_bp: 1810000
+    claim_bp: 10000
+    segments: [{state: rented, from: "2027-01-01", days: 181, claim_bp: 10000}]
+
+- name: a year before settlement has no days and splits nothing
+  settlement: "2027-07-01"
+  stays: [{from: "2026-07-01", bp: 5000}]
+  want:
+    claim_bp: 10000
+    claims: [{label: interest, amount: 2400000, want: 2400000}]
+
+- name: a leap year has 366 days
+  from: "2027-07-01"
+  to: "2028-06-30"
+  today: "2028-07-01"
+  leases: [{from: "2026-01-05"}]
+  want:
+    days: 366
+    claim_day_bp: 3660000
+    claim_bp: 10000
+    segments: [{state: rented, from: "2027-07-01", days: 366, claim_bp: 10000}]
+
+- name: an unfinished year is an estimate
+  today: "2026-12-26"
+  leases: [{from: "2026-01-05"}]
+  want:
+    days: 365
+    claim_day_bp: 3650000
+    claim_bp: 10000
+    estimate: true
+    segments: [{state: rented, from: "2026-07-01", days: 365, claim_bp: 10000}]
+
+- name: the last day of the year is not an estimate
+  today: "2027-06-30"
+  leases: [{from: "2026-01-05"}]
+  want:
+    days: 365
+    claim_day_bp: 3650000
+    claim_bp: 10000
+    segments: [{state: rented, from: "2026-07-01", days: 365, claim_bp: 10000}]
