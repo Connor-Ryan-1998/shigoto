@@ -42,7 +42,7 @@ export function segmentText(s: UseSegment): string {
 	switch (s.state) {
 		case 'rented': return 'Leased';
 		case 'shared': return `Leased, you used ${percent(s.owner_bp)}`;
-		case 'owner': return 'You lived here, no lease';
+		case 'owner': return `You lived here and used ${percent(s.owner_bp)}, no lease`;
 		case 'vacant': return 'No lease or stay recorded';
 	}
 }

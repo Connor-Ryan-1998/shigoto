@@ -523,8 +523,9 @@ is never reduced. While the year is unfinished the result is an estimate:
 open-ended leases and stays are assumed to continue.
 
 The reports show the working, and Total, Private and Claimable columns when any
-cost is private. In the CSVs `amount` (Item 21) and `claimable` (accountant) are
-the deductible figures. Profit and loss and BAS keep full amounts.
+cost is private. In the CSVs the deductible figures are `amount` on Item 21's
+deduction rows and `claimable` in the accountant file, which is blank for income
+and capital lines. The Depreciation tab, profit and loss and BAS keep full amounts.
 
 Not covered: ownership shares, capital gains and the main residence exemption,
 overrides for a single bill (such as a repair to the tenant's room only), and sale

@@ -163,6 +163,11 @@ func TestSandboxOwnerStays(t *testing.T) {
 				t.Errorf("unexplained days = %+v", unexplained.Items)
 			}
 
+			if n := count(t, e.Pool, `SELECT count(*) FROM expenses e JOIN expense_lines l ON l.expense_id = e.id JOIN properties p ON p.id = l.property_id
+				WHERE p.name IN ('Shared House', 'Own Home', 'Empty Unit') AND e.receipt_file_id IS NULL`); n != 0 {
+				t.Errorf("%d owner-stay example bills have no receipt", n)
+			}
+
 			// Populating again replaces the stays rather than adding to them.
 			if !day.Equal(testDay) {
 				return

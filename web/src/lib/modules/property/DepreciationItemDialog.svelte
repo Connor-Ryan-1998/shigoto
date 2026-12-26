@@ -156,6 +156,7 @@
 
 			<fieldset disabled={busy} class="fieldset rounded-box border border-base-300 p-3">
 				<legend class="fieldset-legend">Yearly deductions</legend>
+				<p class="text-sm text-base-content/70">Enter full amounts, before any private use. The tax reports work out the claimable part.</p>
 				{#each rows as row, i (row.key)}
 					<div class="flex flex-wrap items-end gap-2">
 						<Field label={`Year ${i + 1}`} id={`dep-fy-${row.key}`}>

@@ -75,7 +75,7 @@
 			{#if canWrite}<Button disabled={loaded !== scope} onclick={() => { editing = null; dialogOpen = true; }}>New item</Button>{/if}
 		</div>
 	</div>
-	<p class="mb-4 text-base-content/70">Record each item's yearly deductions as your quantity surveyor's report (or your accountant) states them. Capital works covers the building and structural work; plant & equipment covers removable assets.</p>
+	<p class="mb-4 text-base-content/70">Record each item's yearly deductions as your quantity surveyor's report (or your accountant) states them. Capital works covers the building and structural work; plant & equipment covers removable assets. Amounts here are before any private use; the Item 21 report shows the claimable part.</p>
 	<LoadState loading={loaded !== scope} {error} empty={items.length === 0} loadingLabel="Loading depreciation…" emptyTitle="No depreciation items yet." onretry={load}>
 		<section class="mb-6 grid gap-3 sm:grid-cols-3" aria-label={`${fyLabel(fy)} depreciation`}>
 			{#each byType as t (t.value)}

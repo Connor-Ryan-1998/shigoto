@@ -42,7 +42,7 @@ describe('use timeline', () => {
 		render(UseTimeline, { use: { ...use, segments: [
 			{ ...use.segments[0], state: 'owner', claim_bp: 0 }, { ...use.segments[1], state: 'vacant' }
 		] } });
-		expect(screen.getByText('You lived here, no lease')).toBeTruthy();
+		expect(screen.getByText('You lived here and used 50%, no lease')).toBeTruthy();
 		expect(screen.getByText('No lease or stay recorded')).toBeTruthy();
 	});
 

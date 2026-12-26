@@ -88,8 +88,8 @@
 			<caption>{caption}</caption>
 			<thead><tr><th scope="col">Item</th><th scope="col" class="text-right">Total</th><th scope="col" class="text-right">Private</th><th scope="col" class="text-right">Claimable</th><th scope="col" class="w-40"><span class="sr-only">Share claimable</span></th></tr></thead>
 			<tbody>
-				<tr><th scope="row">Gross rent</th><td>{money(s.gross_rent)}</td><td></td><td>{money(s.gross_rent)}</td><td></td></tr>
-				<tr><th scope="row">Other rental related income</th><td>{money(s.other_income)}</td><td></td><td>{money(s.other_income)}</td><td></td></tr>
+				<tr><th scope="row">Gross rent</th><td>{money(s.gross_rent)}</td><td></td><td></td><td></td></tr>
+				<tr><th scope="row">Other rental related income</th><td>{money(s.other_income)}</td><td></td><td></td><td></td></tr>
 				{#each deductionRows(s) as [label, claimable, total] (label)}
 					{@const share = claimPercent(claimable, total)}
 					<tr>

@@ -231,7 +231,7 @@
 				</div>
 			</div>
 
-			<UseSection {org} propertyId={property.id} {canWrite} />
+			<UseSection {org} propertyId={property.id} settlementDate={property.settlement_date ?? null} {canWrite} />
 
 			<StrataSection {org} {property} onsaved={strataSaved} />
 

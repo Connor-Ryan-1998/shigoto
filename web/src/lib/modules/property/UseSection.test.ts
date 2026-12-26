@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { setPage } from '../../test/app.svelte';
-import { apiError, apiMock, deferred, mockApi } from '../../test/mock-api';
+import { apiError, apiMock, deferred, mockApi, pending } from '../../test/mock-api';
 import type { OwnerStay, YearUse } from './use';
 import UseSection from './UseSection.svelte';
 
@@ -12,7 +12,7 @@ const yearUse = (fy: number, claim_bp: number): YearUse => ({
 	fy, from: `${fy - 1}-07-01`, to: `${fy}-06-30`, days: 365, claim_bp, estimate: false,
 	segments: [{ from: `${fy - 1}-07-01`, to: `${fy}-06-30`, days: 365, state: 'shared', owner_bp: 10000 - claim_bp, claim_bp }]
 });
-const props = { org: 'acme', propertyId: 1, canWrite: true };
+const props = { org: 'acme', propertyId: 1, canWrite: true, settlementDate: null };
 
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
@@ -67,7 +67,8 @@ describe('property use section', () => {
 		await fireEvent.change(screen.getByLabelText('Financial year'), { target: { value: '2026' } });
 		await screen.findByText('Claimable: 60%');
 		slow.resolve(yearUse(2027, 7000));
-		await Promise.resolve();
+		await new Promise((done) => setTimeout(done));
+		expect(screen.getByText('Claimable: 60%')).toBeTruthy();
 		expect(screen.queryByText('Claimable: 70%')).toBeNull();
 	});
 
@@ -116,6 +117,30 @@ describe('property use section', () => {
 		mockApi({ [`GET ${base}/owner-stays`]: [], [`GET ${base}/use?fy=2027`]: yearUse(2027, 7000) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		expect(await screen.findByText('Claimable: 70%')).toBeTruthy();
+	});
+
+	it('refreshes when a new settlement date is saved, keeping the chosen year', async () => {
+		const { rerender } = render(UseSection, props);
+		await fireEvent.change(await screen.findByLabelText('Financial year'), { target: { value: '2026' } });
+		await screen.findByText('Claimable: 60%');
+		mockApi({ [`GET ${base}/owner-stays`]: [stay], [`GET ${base}/use?fy=2026`]: yearUse(2026, 9500) });
+		await rerender({ ...props, settlementDate: '2026-01-01' });
+		expect(await screen.findByText('Claimable: 95%')).toBeTruthy();
+	});
+
+	it('edits the saved values even while the refresh is still running', async () => {
+		render(UseSection, props);
+		await screen.findByText('Claimable: 70%');
+		mockApi({
+			[`PUT ${base}/owner-stays/8`]: { ...stay, use_bp: 2500 },
+			[`GET ${base}/owner-stays`]: pending(), [`GET ${base}/use?fy=2027`]: pending()
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /^Edit stay/ }));
+		await fireEvent.input(screen.getByLabelText('Share of the home you used (%)'), { target: { value: '25' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save stay' }));
+		await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Save stay' })).toBeNull());
+		await fireEvent.click(screen.getByRole('button', { name: /^Edit stay/ }));
+		expect((screen.getByLabelText('Share of the home you used (%)') as HTMLInputElement).value).toBe('25');
 	});
 
 	it('is read-only without write permission', async () => {

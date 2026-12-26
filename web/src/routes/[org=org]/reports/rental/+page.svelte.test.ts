@@ -92,7 +92,7 @@ describe('rental report view', () => {
 		expect(row(/Water charges/)).toEqual(['$100.00', '$100.00', '$0.00']);
 		expect(row(/Total deductions/)).toEqual(['$26,100.00', '$6,149.32', '$19,950.68']);
 		expect(row(/Net rent/)).toEqual(['', '', '$6,049.32']);
-		expect(row(/Gross rent/)).toEqual(['$26,000.00', '', '$26,000.00']);
+		expect(row(/Gross rent/)).toEqual(['$26,000.00', '', '']);
 		expect(within(table).getByText('75% claimable')).toBeTruthy();
 		// The working comes before the figures it explains.
 		const working = screen.getByText('184 days at 50%, 181 days at 100%');

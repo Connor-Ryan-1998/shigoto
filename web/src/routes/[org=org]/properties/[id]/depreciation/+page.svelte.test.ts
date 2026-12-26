@@ -34,6 +34,13 @@ describe('property depreciation tab', () => {
 		expect(doc.hasAttribute('data-sveltekit-reload')).toBe(true);
 	});
 
+	it('says the amounts are before any private use, in the tab and the editor', async () => {
+		render(Page);
+		expect(await screen.findByText(/before any private use/)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'New item' }));
+		expect(screen.getAllByText(/before any private use/)).toHaveLength(2);
+	});
+
 	it('uses last year when the URL asks for it', async () => {
 		setPage({ url: '/acme/properties/1/depreciation?fy=2026' });
 		render(Page);

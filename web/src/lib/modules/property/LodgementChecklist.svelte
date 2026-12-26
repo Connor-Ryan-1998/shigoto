@@ -77,6 +77,7 @@
 							<td class="text-right tabular-nums">{c.status === 'fail' ? c.count : ''}</td>
 							<td>
 								{#if c.status === 'fail'}
+									{#if c.check === 'unexplained_days'}<p class="mb-1 max-w-prose text-base-content/70">Costs for these days are claimed in full. If a property was not available to rent, record an owner stay at 100% on its page.</p>{/if}
 									<ul class="flex flex-col gap-1">
 										{#each c.items as it, i (i)}
 											<li>

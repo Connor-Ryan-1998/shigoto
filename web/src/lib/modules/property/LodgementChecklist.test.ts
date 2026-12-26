@@ -98,3 +98,15 @@ it('lists every returned record and says how many more exist when there is no fu
 	expect(within(row).getAllByRole('link')).toHaveLength(20);
 	expect(within(row).getByText('and 5 more')).toBeTruthy();
 });
+
+it('explains how days with no lease or stay are claimed', async () => {
+	signIn();
+	const base = report(2027);
+	const days = { check: 'unexplained_days', title: 'Days with no lease or owner stay', severity: 'warning', status: 'fail', count: 1,
+		items: [{ id: 3, label: 'Unit: 12 days', date: '2026-07-01', property_id: 3, link: '/properties/3?fy=2027' }] };
+	mockApi({ 'GET /api/v1/orgs/acme/rental-reports/checklist?fy=2027': { ...base, checks: [...base.checks, days] } });
+	render(LodgementChecklist, { org: 'acme', fy: '2027' });
+	const row = await screen.findByRole('row', { name: /Days with no lease/ });
+	expect(row.textContent).toContain('claimed in full');
+	expect(row.textContent).toContain('owner stay at 100%');
+});

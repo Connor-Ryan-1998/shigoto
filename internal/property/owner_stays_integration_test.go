@@ -115,6 +115,9 @@ func TestOwnerStayConcurrentOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantOverlap(t, <-second, "2026-07-01 to ongoing")
+	if list, err := property.ListOwnerStays(e.Ctx, e.Pool, org.ID, p.ID); err != nil || len(list) != 1 {
+		t.Errorf("stays after both saves = %+v, %v; want only the first", list, err)
+	}
 }
 
 func TestOwnerStayOrgScope(t *testing.T) {
@@ -128,6 +131,12 @@ func TestOwnerStayOrgScope(t *testing.T) {
 	}
 	if _, err := updateStay(e, foreign.ID, s); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("foreign update err = %v", err)
+	}
+	// An unknown stay is not found, even with dates another stay covers.
+	missing := s
+	missing.ID += 100
+	if _, err := updateStay(e, org.ID, missing); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("unknown stay update err = %v", err)
 	}
 	if err := property.DeleteOwnerStay(e.Ctx, e.Pool, foreign.ID, p.ID, s.ID); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("foreign delete err = %v", err)

@@ -81,6 +81,15 @@ func UpdateOwnerStay(ctx context.Context, tx pgx.Tx, orgID int64, in OwnerStay) 
 	if err := lockProperty(ctx, tx, orgID, in.PropertyID); err != nil {
 		return OwnerStay{}, err
 	}
+	// Checked first, so an unknown stay is not reported as an overlap.
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM owner_stays WHERE org_id = $1 AND property_id = $2 AND id = $3)`,
+		orgID, in.PropertyID, in.ID).Scan(&exists); err != nil {
+		return OwnerStay{}, err
+	}
+	if !exists {
+		return OwnerStay{}, core.ErrNotFound
+	}
 	if err := validateOwnerStay(ctx, tx, orgID, in); err != nil {
 		return OwnerStay{}, err
 	}

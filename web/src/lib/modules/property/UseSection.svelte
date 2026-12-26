@@ -1,7 +1,8 @@
 <script lang="ts">
 	// UseSection shows how a property was used through a financial year and
 	// manages the owner's stays in it. It loads on its own, so the details
-	// form above it keeps unsaved edits when the year changes.
+	// form above it keeps unsaved edits when the year changes. A newly saved
+	// settlement date changes the days owned, so it reloads then too.
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, ApiError } from '../../api';
@@ -14,7 +15,7 @@
 	import UseTimeline from './UseTimeline.svelte';
 	import type { OwnerStay, YearUse } from './use';
 
-	let { org, propertyId, canWrite }: { org: string; propertyId: number; canWrite: boolean } = $props();
+	let { org, propertyId, settlementDate, canWrite }: { org: string; propertyId: number; settlementDate: string | null; canWrite: boolean } = $props();
 
 	const today = todayLocal();
 	let fy = $state(untrack(() => String(fyFromURL(page.url, today))));
@@ -25,6 +26,7 @@
 	});
 	const base = $derived(`/api/v1/orgs/${org}/properties/${propertyId}`);
 	const scope = $derived(`${org}/${propertyId}/${fy}`);
+	const inputs = $derived(`${scope}/${settlementDate ?? ''}`);
 
 	let use = $state<YearUse | null>(null);
 	let stays = $state<OwnerStay[]>([]);
@@ -47,10 +49,18 @@
 		}
 	}
 	$effect(() => {
-		scope;
+		inputs;
 		untrack(load);
 		return () => { seq++; };
 	});
+
+	// The list takes the change at once, so reopening a stay before the
+	// refresh finishes can't start from, and save back, its old values.
+	function changed(saved: OwnerStay | null) {
+		const id = editing?.id;
+		stays = saved && !id ? [saved, ...stays] : stays.flatMap((s) => (s.id !== id ? [s] : saved ? [saved] : []));
+		load();
+	}
 
 	const period = (s: OwnerStay) => `${date(s.start_date)} – ${s.end_date ? date(s.end_date) : 'ongoing'}`;
 </script>
@@ -95,5 +105,5 @@
 			{/if}
 		{/if}
 	</LoadState>
-	{#if canWrite}<OwnerStayDialog bind:open {org} {propertyId} stay={editing} onsaved={load} />{/if}
+	{#if canWrite}<OwnerStayDialog bind:open {org} {propertyId} stay={editing} onsaved={changed} />{/if}
 </section>

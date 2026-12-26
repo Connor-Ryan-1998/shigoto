@@ -319,7 +319,7 @@ func writeRentalCSV(w http.ResponseWriter, kind string, fy int, props []rentalPr
 			}
 			_ = cw.Write([]string{name, "income", row.PaidOn.Format(dateLayout), safe(row.Category), "", desc, "",
 				formatDollars(row.Incl), formatDollars(row.GST), formatDollars(row.Ex), "",
-				formatDollars(0), formatDollars(row.Ex)})
+				formatDollars(0), ""}) // income is never claimed
 		}
 		for _, b := range rp.Bills {
 			// Capital lines aren't deducted, so they have no split.

@@ -238,7 +238,7 @@ func TestRentalReportsSplitOwnerUse(t *testing.T) {
 	}
 	csv = string(s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/accountant?fy=2027&format=csv", nil).Body)
 	for _, row := range []string{
-		"500.00,0.00,500.00,,0.00,500.00\n",
+		"500.00,0.00,500.00,,0.00,\n",
 		"Shared,expense,2026-08-01,Loan interest,interest,Loan interest bill,,12000.00,0.00,12000.00,,3024.66,8975.34\n",
 		"Shared,capital,2026-08-10,Equipment,,Equipment bill,,3200.00,0.00,3200.00,,,\n",
 		"450.00,0.00,450.00,,113.42,336.58\n",

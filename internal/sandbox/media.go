@@ -63,7 +63,8 @@ func seedMaintenanceMedia(ctx context.Context, tx pgx.Tx, store storage.Store, o
 
 // seedReceipts attaches a demo receipt image to every other expense in the
 // main org, so the expenses list's "missing receipt" filter and the
-// checklist show both states. The caller must abort the returned stage on
+// checklist show both states, and to every owner-stay example, so those
+// properties show only the warnings they are there for. The caller must abort the returned stage on
 // error, as with seedMaintenanceMedia.
 func seedReceipts(ctx context.Context, tx pgx.Tx, store storage.Store, org core.Org) (*core.Staged, error) {
 	data, err := demoMedia.ReadFile("media/demo-tap.png")
@@ -79,6 +80,8 @@ func seedReceipts(ctx context.Context, tx pgx.Tx, store storage.Store, org core.
 		return staged, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE expenses SET receipt_file_id=$1 WHERE org_id=$2 AND id IN (
-		SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM expenses WHERE org_id=$2) e WHERE n % 2 = 0)`, file.ID, org.ID)
+		SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM expenses WHERE org_id=$2) e WHERE n % 2 = 0
+		UNION SELECT l.expense_id FROM expense_lines l JOIN properties p ON p.id = l.property_id
+		WHERE p.org_id=$2 AND p.name IN ('Shared House', 'Own Home', 'Empty Unit'))`, file.ID, org.ID)
 	return staged, err
 }

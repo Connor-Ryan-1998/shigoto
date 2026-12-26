@@ -1,6 +1,7 @@
 <script lang="ts">
 	// OwnerStayDialog records when the owner lived in a property, or
-	// edits/deletes a stay when `stay` is set (a full PUT).
+	// edits/deletes a stay when `stay` is set (a full PUT). onsaved gets the
+	// saved stay, or null after a delete.
 	import { untrack } from 'svelte';
 	import { api, ApiError } from '../../api';
 	import { parseBasisPoints, percent } from '../../format';
@@ -20,7 +21,7 @@
 		org: string;
 		propertyId: number;
 		stay?: OwnerStay | null;
-		onsaved: () => void;
+		onsaved: (saved: OwnerStay | null) => void;
 	} = $props();
 
 	let start = $state('');
@@ -61,11 +62,12 @@
 		const token = seq;
 		busy = true; error = '';
 		try {
-			if (stay) await api('PUT', `${base}/${stay.id}`, body);
-			else await api('POST', base, body);
+			const saved = stay
+				? await api<OwnerStay>('PUT', `${base}/${stay.id}`, body)
+				: await api<OwnerStay>('POST', base, body);
 			if (token !== seq || !open) return;
 			open = false;
-			onsaved();
+			onsaved(saved);
 		} catch (err) {
 			if (token === seq) error = err instanceof ApiError ? err.message : 'Could not save the stay.';
 		} finally {
@@ -81,7 +83,7 @@
 			await api('DELETE', `${base}/${stay.id}`);
 			if (token !== seq) return;
 			open = false;
-			onsaved();
+			onsaved(null);
 		} catch (err) {
 			if (token === seq) error = err instanceof ApiError ? err.message : 'Could not delete the stay.';
 		} finally {

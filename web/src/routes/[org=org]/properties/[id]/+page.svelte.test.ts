@@ -120,6 +120,15 @@ describe('property details page', () => {
 		expect(window.confirm).not.toHaveBeenCalled();
 	});
 
+	it('refreshes the use section when the settlement date is saved', async () => {
+		render(Page);
+		expect(await screen.findByText('Claimable: 100%')).toBeTruthy();
+		mockApi({ ...useRoutes, [`GET ${base}/use?fy=2027`]: { ...use, claim_bp: 6000 }, [`PUT ${base}`]: { ...cottage, settlement_date: '2027-01-01' } });
+		await fireEvent.input(screen.getByLabelText('Settlement date'), { target: { value: '2027-01-01' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+		expect(await screen.findByText('Claimable: 60%')).toBeTruthy();
+	});
+
 	it('still shows the details when the use section fails to load', async () => {
 		mockApi({ ...useRoutes, [`GET ${base}/use?fy=2027`]: apiError(500, 'Server trouble'), [`GET ${base}`]: cottage, [`GET ${base}/insurance`]: [] });
 		render(Page);
