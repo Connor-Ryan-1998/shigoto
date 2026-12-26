@@ -8,18 +8,24 @@
 	import Button from '../../../../lib/components/Button.svelte';
 	import LoadState from '../../../../lib/components/LoadState.svelte';
 	import { fyLabel } from '../../../../lib/modules/property/fy';
+	import UseTimeline from '../../../../lib/modules/property/UseTimeline.svelte';
+	import type { YearUse } from '../../../../lib/modules/property/use';
 	import { DEPRECIATION_TYPES, ITEM21_LABELS } from '../../../../lib/modules/property/types';
 
 	type Line = {
 		expense_id: number; line_id: number; spent_on: string; supplier: string; description: string; category: string;
 		item21_label: string | null; incl_gst: number; gst: number; ex_gst: number; receipt_name: string;
+		claimable?: number;
 	};
+	// totals are full costs by label and deductions their claimable part;
+	// they differ only when the owner used the property (private_total).
 	type Summary = {
 		property_id: number; name: string; gross_rent: number; other_income: number;
+		use: YearUse; totals: Record<string, number>; private_total: number;
 		deductions: Record<string, number>; total_deductions: number; net: number; warnings: string[];
 		income?: { paid_on: string; invoice_id: number; invoice_number: number | null; invoice_label: string; category: string; incl_gst: number; gst: number; ex_gst: number }[];
 		expenses?: Line[]; capital?: Line[];
-		depreciation?: { item_id: number; name: string; type: string; amount: number }[];
+		depreciation?: { item_id: number; name: string; type: string; amount: number; claimable: number }[];
 	};
 	type Report = { fy: number; properties: Summary[] };
 
@@ -59,7 +65,8 @@
 
 	const labelOrder = ITEM21_LABELS.map((l) => l.value);
 	const deductionRows = (s: Summary) =>
-		labelOrder.filter((l) => l in s.deductions).map((l) => [ITEM21_LABELS.find((x) => x.value === l)!.label, s.deductions[l]] as const);
+		labelOrder.filter((l) => l in s.deductions).map((l) => [ITEM21_LABELS.find((x) => x.value === l)!.label, s.deductions[l], s.totals[l]] as const);
+	const claimPercent = (claimable: number, total: number) => (total === 0 ? 0 : Math.min(100, Math.max(0, (claimable / total) * 100)));
 	const typeLabel = (t: string) => DEPRECIATION_TYPES.find((x) => x.value === t)?.label ?? t;
 	// Name the property only when the report covers several.
 	const warnings = $derived(report?.properties.flatMap((p) => p.warnings.map((w) => (report!.properties.length > 1 ? `${p.name}: ${w}` : w))) ?? []);
@@ -75,7 +82,36 @@
 	{/snippet}
 </PageHeader>
 
+{#snippet splitTable(s: Summary, caption: string)}
+	<div class="mb-6 overflow-x-auto">
+		<table class="table max-w-4xl [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold [&_tbody_th]:font-normal [&_td]:text-right [&_td]:tabular-nums">
+			<caption>{caption}</caption>
+			<thead><tr><th scope="col">Item</th><th scope="col" class="text-right">Total</th><th scope="col" class="text-right">Private</th><th scope="col" class="text-right">Claimable</th><th scope="col" class="w-40"><span class="sr-only">Share claimable</span></th></tr></thead>
+			<tbody>
+				<tr><th scope="row">Gross rent</th><td>{money(s.gross_rent)}</td><td></td><td>{money(s.gross_rent)}</td><td></td></tr>
+				<tr><th scope="row">Other rental related income</th><td>{money(s.other_income)}</td><td></td><td>{money(s.other_income)}</td><td></td></tr>
+				{#each deductionRows(s) as [label, claimable, total] (label)}
+					{@const share = claimPercent(claimable, total)}
+					<tr>
+						<th scope="row">{label}</th><td>{money(total)}</td><td>{money(total - claimable)}</td><td>{money(claimable)}</td>
+						<td>
+							<div class="split-bar h-3 overflow-hidden rounded-field border border-base-300" aria-hidden="true"><div class="h-full bg-primary" style:width={`${share}%`}></div></div>
+							<span class="sr-only">{Math.round(share)}% claimable</span>
+						</td>
+					</tr>
+				{/each}
+				<tr class="font-semibold [&_th]:font-semibold"><th scope="row">Total deductions</th><td>{money(s.total_deductions + s.private_total)}</td><td>{money(s.private_total)}</td><td>{money(s.total_deductions)}</td><td></td></tr>
+				<tr class="font-semibold [&_th]:font-semibold"><th scope="row">Net rent</th><td></td><td></td><td>{money(s.net)}</td><td></td></tr>
+			</tbody>
+		</table>
+	</div>
+{/snippet}
+
 {#snippet itemTable(s: Summary, caption: string)}
+	<div class="mb-4"><UseTimeline use={s.use} /></div>
+	{#if s.private_total !== 0}
+		{@render splitTable(s, caption)}
+	{:else}
 	<table class="table mb-6 max-w-2xl [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold [&_tbody_th]:font-normal [&_td]:text-right [&_td]:tabular-nums">
 		<caption>{caption}</caption>
 		<tbody>
@@ -88,23 +124,24 @@
 			<tr class="font-semibold [&_th]:font-semibold"><th scope="row">Net rent</th><td>{money(s.net)}</td></tr>
 		</tbody>
 	</table>
+	{/if}
 {/snippet}
 
-{#snippet lineTable(lines: Line[], caption: string)}
+{#snippet lineTable(lines: Line[], caption: string, split = false)}
 	<div class="mb-6 overflow-x-auto">
 		<table class="table [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold">
 			<caption>{caption}</caption>
-			<thead><tr><th>Date</th><th>Supplier</th><th>Description</th><th>Category</th><th>Item 21</th><th class="text-right">Ex GST</th><th class="text-right">GST</th><th class="text-right">Total</th><th>Receipt</th></tr></thead>
+			<thead><tr><th>Date</th><th>Supplier</th><th>Description</th><th>Category</th><th>Item 21</th><th class="text-right">Ex GST</th><th class="text-right">GST</th><th class="text-right">Total</th>{#if split}<th class="text-right">Claimable</th>{/if}<th>Receipt</th></tr></thead>
 			<tbody>
 				{#each lines as l (l.line_id)}
 					<tr>
 						<td>{date(l.spent_on)}</td><td>{l.supplier || '—'}</td><td>{l.description}</td><td>{l.category}</td>
 						<td>{l.item21_label ? ITEM21_LABELS.find((x) => x.value === l.item21_label)?.label : '—'}</td>
 						<td class="text-right tabular-nums">{money(l.ex_gst)}</td><td class="text-right tabular-nums">{money(l.gst)}</td>
-						<td class="text-right tabular-nums">{money(l.incl_gst)}</td><td>{l.receipt_name || '—'}</td>
+						<td class="text-right tabular-nums">{money(l.incl_gst)}</td>{#if split}<td class="text-right tabular-nums">{money(l.claimable ?? 0)}</td>{/if}<td>{l.receipt_name || '—'}</td>
 					</tr>
 				{:else}
-					<tr><td colspan="9">None.</td></tr>
+					<tr><td colspan={split ? 10 : 9}>None.</td></tr>
 				{/each}
 			</tbody>
 		</table>
@@ -138,17 +175,17 @@
 								</tbody>
 							</table>
 						</div>
-						{@render lineTable(s.expenses ?? [], `${s.name} expenses`)}
+						{@render lineTable(s.expenses ?? [], `${s.name} expenses`, s.private_total !== 0)}
 						{@render lineTable(s.capital ?? [], `${s.name} capital purchases`)}
 						<div class="mb-6 overflow-x-auto">
 							<table class="table [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold">
 								<caption>{s.name} depreciation</caption>
-								<thead><tr><th>Item</th><th>Type</th><th class="text-right">{fyLabel(fy)}</th></tr></thead>
+								<thead><tr><th>Item</th><th>Type</th><th class="text-right">{fyLabel(fy)}</th>{#if s.private_total !== 0}<th class="text-right">Claimable</th>{/if}</tr></thead>
 								<tbody>
 									{#each s.depreciation ?? [] as d (d.item_id)}
-										<tr><td>{d.name}</td><td>{typeLabel(d.type)}</td><td class="text-right tabular-nums">{money(d.amount)}</td></tr>
+										<tr><td>{d.name}</td><td>{typeLabel(d.type)}</td><td class="text-right tabular-nums">{money(d.amount)}</td>{#if s.private_total !== 0}<td class="text-right tabular-nums">{money(d.claimable)}</td>{/if}</tr>
 									{:else}
-										<tr><td colspan="3">None.</td></tr>
+										<tr><td colspan={s.private_total !== 0 ? 4 : 3}>None.</td></tr>
 									{/each}
 								</tbody>
 							</table>
@@ -159,3 +196,15 @@
 		{/if}
 	</LoadState>
 {/if}
+
+<style>
+	/* The private part is striped, so the split reads without colour. */
+	.split-bar {
+		background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgb(128 128 128 / 0.45) 4px 6px);
+	}
+	.split-bar,
+	.split-bar > div {
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
+</style>

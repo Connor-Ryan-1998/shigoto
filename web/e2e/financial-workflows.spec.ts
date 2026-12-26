@@ -237,6 +237,30 @@ test('property details persist and reach the Item 21 report', async ({ page }) =
 	await expect(page.getByRole('table', { name: 'Details cottage' })).toContainText('Net rent');
 });
 
+test('an owner stay splits costs in the Item 21 report', async ({ page }) => {
+	const year = Number(today.slice(0, 4)) + (Number(today.slice(5, 7)) >= 7 ? 1 : 0);
+	const start = `${year - 1}-07-01`;
+	const property = await api<{ id: number }>(page.request, 'POST', '/properties', { name: 'Shared cottage', address: '', kind: 'house', residential: true });
+	const tenant = await api<{ id: number }>(page.request, 'POST', '/contacts', { kind: 'tenant', name: 'Shared tenant' });
+	await api(page.request, 'POST', '/leases', { property_id: property.id, tenants: [{ contact_id: tenant.id, primary: true }], start_date: start, frequency: 'weekly', rent_amount: 50000 });
+	const categories = await api<{ id: number; name: string }[]>(page.request, 'GET', '/categories');
+	await api(page.request, 'POST', '/expenses', { spent_on: today, description: 'Home loan', lines: [{ category_id: categories.find((c) => c.name === 'Loan interest')!.id, amount: 100000, property_id: property.id }] });
+
+	await page.goto(`${base}/finance/properties/${property.id}`);
+	const section = page.getByRole('region', { name: 'Use through the year' });
+	await expect(section.getByText('Claimable: 100%')).toBeVisible();
+	await section.getByRole('button', { name: 'Add stay', exact: true }).click();
+	await page.getByLabel('Moved in', { exact: true }).fill(start);
+	await page.getByLabel('Share of the home you used (%)', { exact: true }).fill('50');
+	await page.getByRole('button', { name: 'Save stay', exact: true }).click();
+	await expect(section.getByText('Claimable: 50%')).toBeVisible();
+
+	await page.goto(`${base}/finance/reports/rental?kind=item21&fy=${year}&property_id=${property.id}`);
+	const table = page.getByRole('table', { name: 'Shared cottage' });
+	await expect(table.getByRole('columnheader', { name: 'Private', exact: true })).toBeVisible();
+	await expect(table.getByRole('row', { name: /Interest on loans/ })).toContainText('$1,000.00$500.00$500.00');
+});
+
 test('pre-lodgement checklist flags an unreconciled bank line and links to it', async ({ page }) => {
 	const account = await api<{ id: number }>(page.request, 'POST', '/bank-accounts', { name: 'Checklist account', csv_mapping: { has_header: true, date_column: 0, date_format: '2006-01-02', amount_column: 1, description_column: 2 } });
 	const imported = await page.request.post(`${base}${apiBase}/bank-accounts/${account.id}/imports`, { headers: { 'X-Shigoto-CSRF': '1' }, multipart: { file: { name: 'debit.csv', mimeType: 'text/csv', buffer: Buffer.from(`Date,Amount,Description\n${today},-42.00,Checklist debit\n`) } } });
