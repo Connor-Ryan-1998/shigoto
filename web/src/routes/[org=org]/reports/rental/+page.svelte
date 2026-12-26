@@ -85,7 +85,7 @@
 {#snippet splitTable(s: Summary, caption: string)}
 	<div class="mb-6 overflow-x-auto">
 		<table class="table max-w-4xl [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold [&_tbody_th]:font-normal [&_td]:text-right [&_td]:tabular-nums">
-			<caption>{caption}</caption>
+			<caption class={kind === 'item21' ? 'sr-only' : ''}>{caption}</caption>
 			<thead><tr><th scope="col">Item</th><th scope="col" class="text-right">Total</th><th scope="col" class="text-right">Private</th><th scope="col" class="text-right">Claimable</th><th scope="col" class="w-40"><span class="sr-only">Share claimable</span></th></tr></thead>
 			<tbody>
 				<tr><th scope="row">Gross rent</th><td>{money(s.gross_rent)}</td><td></td><td></td><td></td></tr>
@@ -113,7 +113,7 @@
 		{@render splitTable(s, caption)}
 	{:else}
 	<table class="table mb-6 max-w-2xl [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold [&_tbody_th]:font-normal [&_td]:text-right [&_td]:tabular-nums">
-		<caption>{caption}</caption>
+		<caption class={kind === 'item21' ? 'sr-only' : ''}>{caption}</caption>
 		<tbody>
 			<tr><th scope="row">Gross rent</th><td>{money(s.gross_rent)}</td></tr>
 			<tr><th scope="row">Other rental related income</th><td>{money(s.other_income)}</td></tr>
@@ -156,10 +156,10 @@
 			{#each warnings as w (w)}<p role="status" class="alert alert-warning alert-soft mb-3">{w}</p>{/each}
 			{#each report.properties as s (s.property_id)}
 				<section class="mb-10 break-inside-avoid" aria-label={s.name}>
+					<h2 class="mb-3 text-xl font-bold">{s.name}</h2>
 					{#if kind === 'item21'}
 						{@render itemTable(s, s.name)}
 					{:else}
-						<h2 class="mb-3 text-xl font-bold">{s.name}</h2>
 						{@render itemTable(s, `${s.name} summary`)}
 						<div class="mb-6 overflow-x-auto">
 							<table class="table [&_caption]:pb-2 [&_caption]:text-left [&_caption]:font-semibold">

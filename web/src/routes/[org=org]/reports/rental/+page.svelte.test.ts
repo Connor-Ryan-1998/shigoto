@@ -94,8 +94,10 @@ describe('rental report view', () => {
 		expect(row(/Net rent/)).toEqual(['', '', '$6,049.32']);
 		expect(row(/Gross rent/)).toEqual(['$26,000.00', '', '']);
 		expect(within(table).getByText('75% claimable')).toBeTruthy();
-		// The working comes before the figures it explains.
+		// The property is named first, then the working, then its figures.
 		const working = screen.getByText('184 days at 50%, 181 days at 100%');
+		const heading = screen.getByRole('heading', { name: 'Cottage' });
+		expect(heading.compareDocumentPosition(working) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(working.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
