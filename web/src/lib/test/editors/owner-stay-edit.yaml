@@ -1,0 +1,14 @@
+id: owner-stay-edit
+component: OwnerStayDialog
+props: {open: true, org: acme, propertyId: 1, stay: {id: 8, property_id: 1, start_date: "2026-01-01", end_date: "2026-12-31", use_bp: 2500, notes: ""}}
+callbacks: [onsaved]
+fill: {Moved in: "2026-07-01", Share of the home you used (%): "50"}
+submit: Save stay
+request: PUT /api/v1/orgs/acme/properties/1/owner-stays/8
+contract:
+  blocks_duplicate_submit: true
+  preserves_input_on: 422
+  cancel: Cancel
+  busy_dismiss_blocked: true
+  dirty_dismiss_confirms: true
+  dirty_navigation_blocked: true

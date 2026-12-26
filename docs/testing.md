@@ -139,6 +139,7 @@ component: ContactDialog              # key in editors.registry.ts
 props: {open: true, org: acme, contact: {id: 7, kind: tenant, name: Tina}}
 callbacks: [onsaved]                  # props given a vi.fn()
 page: {org: acme}                     # route params
+url: /acme/invoices?status=open       # page URL, when the component reads its query
 session: {perms: [contacts_write]}    # default: owner of acme
 modules: [reconciliation]             # enabled modules, if gated
 api: {GET /api/v1/orgs/acme/contacts: []}

@@ -11,6 +11,7 @@
 	import LoadState from '../../../../lib/components/LoadState.svelte';
 	import StatusBadge from '../../../../lib/components/StatusBadge.svelte';
 	import InsuranceDialog from '../../../../lib/modules/property/InsuranceDialog.svelte';
+	import UseSection from '../../../../lib/modules/property/UseSection.svelte';
 	import StrataSection from '../../../../lib/modules/property/StrataSection.svelte';
 	import { propertyHeader } from '../../../../lib/modules/property/header.svelte';
 	import { centsInput, INSURANCE_TYPES, type InsurancePolicy, type PropertyDetail, type StrataScheme } from '../../../../lib/modules/property/types';
@@ -229,6 +230,8 @@
 					</section>
 				</div>
 			</div>
+
+			<UseSection {org} propertyId={property.id} {canWrite} />
 
 			<StrataSection {org} {property} onsaved={strataSaved} />
 

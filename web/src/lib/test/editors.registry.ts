@@ -15,6 +15,7 @@ import ProjectDialog from '../modules/timesheets/ProjectDialog.svelte';
 import BillingRunDialog from '../modules/timesheets/BillingRunDialog.svelte';
 import PropertyDetailsPage from '../../routes/[org=org]/properties/[id]/+page.svelte';
 import InsuranceDialog from '../modules/property/InsuranceDialog.svelte';
+import OwnerStayDialog from '../modules/property/OwnerStayDialog.svelte';
 import DepreciationItemDialog from '../modules/property/DepreciationItemDialog.svelte';
 import Item21MappingDialog from '../modules/property/Item21MappingDialog.svelte';
 import NewTicketDialog from '../modules/property/NewTicketDialog.svelte';
@@ -61,6 +62,7 @@ export const components = {
 	ExpenseNewPage,
 	ExpenseEditDialog,
 	InsuranceDialog,
+	OwnerStayDialog,
 	Item21MappingDialog,
 	InvoiceNewPage,
 	InvoicePage,

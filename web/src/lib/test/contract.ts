@@ -23,7 +23,7 @@ export const CONTRACT_KEYS = [
 ] as const;
 type Key = (typeof CONTRACT_KEYS)[number];
 
-const TOP_KEYS = ['id', 'component', 'props', 'callbacks', 'page', 'session', 'modules', 'api', 'ready', 'open', 'fill',
+const TOP_KEYS = ['id', 'component', 'props', 'callbacks', 'page', 'url', 'session', 'modules', 'api', 'ready', 'open', 'fill',
 	'submit', 'request', 'contract', 'skip'] as const;
 
 export type Editor = {
@@ -33,6 +33,7 @@ export type Editor = {
 	props?: Record<string, unknown>;
 	callbacks?: string[]; // props given a vi.fn()
 	page?: Record<string, string>; // route params
+	url?: string; // page URL, when the component reads its query
 	session?: { role?: string; perms?: string[] }; // default: owner of acme
 	modules?: string[]; // enabled modules (GET /meta)
 	api?: Record<string, unknown>; // mockApi routes for everything but `request`
@@ -76,6 +77,7 @@ const label = (e: Editor, key: Key) => `${e.file} (${e.id}) ${key}`;
 async function mount(e: Editor, save: unknown) {
 	mockApi({ ...e.api, [e.request]: save } as Parameters<typeof mockApi>[0]);
 	if (e.page) setPage({ params: e.page });
+	if (e.url) setPage({ url: e.url });
 	// Editors only guard unsaved work for a signed-in user, as in the app.
 	signIn(e.session ?? {});
 	session.setModules(e.modules ?? []);
