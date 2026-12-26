@@ -25,6 +25,7 @@ import (
 //   - Harbour Flat: a lease whose last three weeks were never rent-run
 //   - Bayside Unit: a fixed term that rolled over to periodic, with every
 //     rent invoice this year unpaid
+//   - Shared House, Own Home, Empty Unit: see seedOwnerStays
 //
 // Dates are clamped to the financial year's start, so a run early in the
 // year still lands every record in it.
@@ -91,7 +92,7 @@ func seedTaxTime(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, p
 	// Harbour Flat: rent-run and paid until three weeks ago, then the run
 	// stopped, so the schedule has due periods with no rent_periods row.
 	harbourStart := today.AddDate(0, 0, -63)
-	if err := seedTaxTimeLease(ctx, tx, orgID, today, "Harbour Flat", "5 Example Wharf, Brisbane QLD", property.NewLease{
+	if _, err := seedTaxTimeLease(ctx, tx, orgID, today, "Harbour Flat", "5 Example Wharf, Brisbane QLD", property.NewLease{
 		StartDate: harbourStart, Frequency: property.Weekly, RentAmount: 61000,
 	}, today.AddDate(0, 0, -21), "paid"); err != nil {
 		return fmt.Errorf("harbour flat: %w", err)
@@ -101,33 +102,89 @@ func seedTaxTime(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, p
 	// every rent invoice since is unpaid.
 	baysideEnd := today.AddDate(0, -2, 0)
 	paidTo := from.AddDate(0, 0, -1)
-	if err := seedTaxTimeLease(ctx, tx, orgID, today, "Bayside Unit", "9 Sample Esplanade, Brisbane QLD", property.NewLease{
+	if _, err := seedTaxTimeLease(ctx, tx, orgID, today, "Bayside Unit", "9 Sample Esplanade, Brisbane QLD", property.NewLease{
 		// 52 weekly periods before the year starts, so paidTo ends one.
 		StartDate: from.AddDate(0, 0, -7*52), EndDate: &baysideEnd, PaidToDate: &paidTo,
 		Frequency: property.Weekly, RentAmount: 48000,
 	}, today, "overdue"); err != nil {
 		return fmt.Errorf("bayside unit: %w", err)
 	}
+	if err := seedOwnerStays(ctx, tx, orgID, today, from, recent, category, expense); err != nil {
+		return fmt.Errorf("owner stays: %w", err)
+	}
+	return nil
+}
+
+// seedOwnerStays adds one property for each way a year's costs can split:
+//
+//   - Shared House: leased all year, with the owner in half of it for the
+//     first half, so shared costs are partly claimable and agent fees fully
+//   - Own Home: the owner's home, never leased, so nothing is claimable
+//   - Empty Unit: no lease or stay, which the checklist asks about
+func seedOwnerStays(ctx context.Context, tx pgx.Tx, orgID int64, today, from time.Time, recent func(int) time.Time,
+	category func(string) (int64, error), expense func(string, time.Time, int64, core.Cents, int64) (recon.Expense, error)) error {
+	shared, err := seedTaxTimeLease(ctx, tx, orgID, today, "Shared House", "16 Pretend Parade, Brisbane QLD", property.NewLease{
+		StartDate: from, Frequency: property.Monthly, RentAmount: 130000,
+	}, today, "paid")
+	if err != nil {
+		return err
+	}
+	home, err := property.CreateProperty(ctx, tx, orgID, property.Property{Name: "Own Home", Address: "2 Imaginary Court, Brisbane QLD", Kind: "house", Residential: true})
+	if err != nil {
+		return err
+	}
+	empty, err := property.CreateProperty(ctx, tx, orgID, property.Property{Name: "Empty Unit", Address: "7 Invented Close, Brisbane QLD", Kind: "unit", Residential: true})
+	if err != nil {
+		return err
+	}
+	halfYear := from.AddDate(0, 6, -1)
+	for _, stay := range []property.OwnerStay{
+		{PropertyID: shared, StartDate: from, EndDate: &halfYear, UseBP: 5000, Notes: "Two of four bedrooms, plus half the shared rooms"},
+		{PropertyID: home.ID, StartDate: from.AddDate(-2, 0, 0), UseBP: 10000, Notes: "Our home"},
+	} {
+		if _, err := property.CreateOwnerStay(ctx, tx, orgID, stay); err != nil {
+			return err
+		}
+	}
+	for _, e := range []struct {
+		description, category string
+		daysAgo               int
+		amount                core.Cents
+		propertyID            int64
+	}{
+		{"Home loan interest", "Loan interest", 15, 960000, shared},
+		{"Letting fee", "Agent & advertising fees", 25, 66000, shared},
+		{"Own home rates", "Council rates", 30, 72000, home.ID},
+		{"Empty unit rates", "Council rates", 30, 54000, empty.ID},
+	} {
+		id, err := category(e.category)
+		if err != nil {
+			return err
+		}
+		if _, err := expense(e.description, recent(e.daysAgo), id, e.amount, e.propertyID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // seedTaxTimeLease creates a residential property and its lease (in gives
 // the dates and rent), then rent-runs it up to runTo, issuing each period's
-// invoice in state.
-func seedTaxTimeLease(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, name, address string, in property.NewLease, runTo time.Time, state string) error {
+// invoice in state. It returns the property's ID.
+func seedTaxTimeLease(ctx context.Context, tx pgx.Tx, orgID int64, today time.Time, name, address string, in property.NewLease, runTo time.Time, state string) (int64, error) {
 	p, err := property.CreateProperty(ctx, tx, orgID, property.Property{Name: name, Address: address, Kind: "unit", Residential: true})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	tenant, err := core.CreateContact(ctx, tx, orgID, core.Contact{Kind: "tenant", Name: name + " tenant (fictional)", Email: "tenant-" + fmt.Sprint(p.ID) + "@example.test"})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	in.PropertyID = p.ID
 	in.Tenants = []property.NewLeaseTenant{{ContactID: tenant.ID, Primary: true}}
 	lease, err := property.CreateLease(ctx, tx, orgID, in)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	terms := lease.ToTerms()
 	terms.PaidTo = lease.PaidToDate
@@ -141,12 +198,12 @@ func seedTaxTimeLease(ctx context.Context, tx pgx.Tx, orgID int64, today time.Ti
 				QuantityMilli: 1000, UnitAmount: period.Rent, GSTCode: "INP", PropertyID: &p.ID}},
 		}, today, state)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO rent_periods (org_id,lease_id,period_start,period_end,amount_due,invoice_id) VALUES ($1,$2,$3,$4,$5,$6)`,
 			orgID, lease.ID, period.Start, period.End, int64(inv.Total), inv.ID); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return p.ID, nil
 }

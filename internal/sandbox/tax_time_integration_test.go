@@ -4,11 +4,17 @@ package sandbox
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"shigoto/internal/auth"
 	"shigoto/internal/property"
 	"shigoto/internal/recon"
+	"shigoto/internal/storage"
 	"shigoto/internal/testkit"
 )
 
@@ -34,6 +40,7 @@ func TestSandboxLodgementChecklist(t *testing.T) {
 		"capital_lines_review":     "Equipment: Aircon install",
 		"missing_depreciation":     "Garden Terrace",
 		"borrowing_costs_over_100": "River Cottage",
+		"unexplained_days":         "Empty Unit: 132 days", // 1 July to 9 November
 	}
 	for _, c := range checks {
 		label, ok := want[c.Check]
@@ -88,5 +95,86 @@ func TestSandboxDepreciationLinkWarning(t *testing.T) {
 	}
 	if len(warnings) == 0 {
 		t.Fatal("re-splitting the aircon expense gave no depreciation-link warning")
+	}
+}
+
+// TestSandboxOwnerStays proves the owner-stay examples show each state on
+// the Item 21 report, whenever in the year the sandbox is populated.
+func TestSandboxOwnerStays(t *testing.T) {
+	for _, day := range []time.Time{testDay, testkit.Date("2026-07-01")} {
+		t.Run(day.Format(time.DateOnly), func(t *testing.T) {
+			e := testkit.New(t)
+			result, err := Populate(e.Ctx, e.Pool, storage.NewDisk(t.TempDir()), day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			main := result.Orgs[0]
+			user := e.User("report-reader@example.com")
+			e.Member(user, main, auth.Owner)
+			rr := e.Login(user, e.Handler()).Do(http.MethodGet, "/api/v1/orgs/"+main.Slug+"/rental-reports/item21?fy=2027", nil)
+			var body struct {
+				Properties []struct {
+					Name       string           `json:"name"`
+					GrossRent  int64            `json:"gross_rent"`
+					Totals     map[string]int64 `json:"totals"`
+					Deductions map[string]int64 `json:"deductions"`
+					Use        struct {
+						ClaimBP int `json:"claim_bp"`
+					} `json:"use"`
+				} `json:"properties"`
+			}
+			if err := json.Unmarshal(rr.Body, &body); err != nil || rr.Code != http.StatusOK {
+				t.Fatalf("item21: %d %v %s", rr.Code, err, rr.Body)
+			}
+			seen := 0
+			for _, p := range body.Properties {
+				switch p.Name {
+				case "Shared House":
+					seen++
+					if p.Use.ClaimBP != 7479 || p.GrossRent == 0 || p.Totals["interest"] == 0 || p.Deductions["interest"] >= p.Totals["interest"] ||
+						p.Totals["agent_fees"] == 0 || p.Deductions["agent_fees"] != p.Totals["agent_fees"] {
+						t.Errorf("Shared House = %+v", p)
+					}
+				case "Own Home":
+					seen++
+					if p.Use.ClaimBP != 0 || p.Totals["council_rates"] == 0 || p.Deductions["council_rates"] != 0 {
+						t.Errorf("Own Home = %+v", p)
+					}
+				case "Empty Unit":
+					seen++
+					if p.Use.ClaimBP != 10000 || p.Deductions["council_rates"] == 0 {
+						t.Errorf("Empty Unit = %+v", p)
+					}
+				}
+			}
+			if seen != 3 {
+				t.Errorf("found %d of the 3 example properties", seen)
+			}
+
+			checks, err := property.Checklist(e.Ctx, e.Pool, main.ID, 2027, day, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unexplained := checks[len(checks)-1]
+			has := func(name string) bool {
+				return slices.ContainsFunc(unexplained.Items, func(it property.CheckItem) bool { return strings.HasPrefix(it.Label, name+": ") })
+			}
+			if !has("Empty Unit") || has("Shared House") || has("Own Home") {
+				t.Errorf("unexplained days = %+v", unexplained.Items)
+			}
+
+			// Populating again replaces the stays rather than adding to them.
+			if !day.Equal(testDay) {
+				return
+			}
+			before := count(t, e.Pool, `SELECT count(*) FROM owner_stays`)
+			mustExec(t, e.Pool, `DELETE FROM memberships WHERE user_id = $1`, user.ID)
+			if _, err := Populate(e.Ctx, e.Pool, storage.NewDisk(t.TempDir()), day); err != nil {
+				t.Fatal(err)
+			}
+			if after := count(t, e.Pool, `SELECT count(*) FROM owner_stays`); before != 2 || after != before {
+				t.Errorf("owner stays = %d, then %d after repopulating; want 2", before, after)
+			}
+		})
 	}
 }

@@ -463,6 +463,14 @@ general data (unmatched bank lines, draft and overdue rent), the sandbox adds:
   about the link.
 - **Loan establishment fee** (River Cottage): borrowing costs over $100.
 - **Hot water system** (Garden Terrace): depreciation entered for last year only.
+- **Shared House**: leased all year with the owner in half of it from 1 July to
+  31 December, so its Item 21 report splits loan interest into private and
+  claimable parts and keeps the letting fee whole. Its property page shows the
+  timeline.
+- **Own Home**: an ongoing owner stay at 100% and no lease, so nothing is claimable.
+- **Empty Unit**: no lease or owner stay, listed under "Days with no lease or
+  owner stay". Other properties show there too for the days before their leases
+  began.
 
 Every other expense has a demo receipt, so the expenses list's missing-receipt
 filter shows both states. "Maintenance and software — batch 01" is matched to a bank
@@ -493,13 +501,45 @@ deductions: claim them through depreciation items, which feed Capital
 allowances (plant and equipment) or Capital works deductions. Amounts assume
 100% ownership.
 
+#### Owner stays and private use
+
+A property page's **Use through the year** section records when the owner lived
+there: move-in and move-out dates and the share of the home they used. Stays may
+overlap leases but not each other. Each day of the financial year then has a
+claimable share:
+
+| Leased | Owner living there | Claimable |
+|---|---|---|
+| Yes | No | 100% |
+| Yes | Yes, using X% | 100% − X% |
+| No | Yes | 0% |
+| No | No | 100%, but the checklist asks about it |
+
+The year's average, counted from settlement if that falls inside the year, applies
+to every bill and depreciation amount except **Property agent fees/commission**
+and **Advertising for tenants**, which exist only because of the tenancy. Each
+line is rounded to the cent on its own, using the exact number of days. Rent
+is never reduced. While the year is unfinished the result is an estimate:
+open-ended leases and stays are assumed to continue.
+
+The reports show the working, and Total, Private and Claimable columns when any
+cost is private. In the CSVs `amount` (Item 21) and `claimable` (accountant) are
+the deductible figures. Profit and loss and BAS keep full amounts.
+
+Not covered: ownership shares, capital gains and the main residence exemption,
+overrides for a single bill (such as a repair to the tenant's room only), and sale
+dates, so days after a sale show as unexplained. Have an accountant confirm the
+share used and the 0% and 100% defaults before lodging.
+
 The pre-lodgement checklist at the top of that section
 (`GET /rental-reports/checklist?fy=`) lists, for the whole organisation,
 everything still open for the year: unreconciled bank lines and rent periods
 never invoiced (blockers), then rent still owing, property expenses without a
 receipt, categories with no Item 21 label, leased properties with no rent
-received, capital items to confirm, missing depreciation amounts and
-borrowing costs over $100 (which usually must be spread over five years).
+received, capital items to confirm, missing depreciation amounts,
+borrowing costs over $100 (which usually must be spread over five years) and
+days so far with no lease or owner stay. Those days are claimed in full, so if
+the property was not available to rent, record an owner stay at 100%.
 Checks that need the reconciliation module report "unavailable" when it is
 off. The checklist never changes data; each check links to where it is fixed.
 

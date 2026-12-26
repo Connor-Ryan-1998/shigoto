@@ -76,7 +76,7 @@ func reset(ctx context.Context, tx pgx.Tx) error {
 		// Strata registers, forecasts and documents before their schemes and
 		// files; pages, chunks, motions and figures cascade from the document.
 		// Contacts go before schemes too: a strata member names one.
-		"leases", "project_tasks", "projects", "properties", "strata_asset_works", "strata_assets", "strata_forecast_levy_overrides", "strata_forecasts", "strata_documents", "contacts", "strata_schemes", "bank_lines", "bank_imports", "bank_accounts",
+		"leases", "owner_stays", "project_tasks", "projects", "properties", "strata_asset_works", "strata_assets", "strata_forecast_levy_overrides", "strata_forecasts", "strata_documents", "contacts", "strata_schemes", "bank_lines", "bank_imports", "bank_accounts",
 		"files", "categories",
 	} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+pgx.Identifier{table}.Sanitize()+` WHERE org_id IN (SELECT org_id FROM sandbox_orgs)`); err != nil {
