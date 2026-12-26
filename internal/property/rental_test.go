@@ -10,8 +10,12 @@ import (
 )
 
 type item21Case struct {
-	Name   string `yaml:"name"`
-	FY     int    `yaml:"fy"`
+	Name string `yaml:"name"`
+	FY   int    `yaml:"fy"`
+	Use  struct {
+		Days       int   `yaml:"days"`
+		ClaimDayBP int64 `yaml:"claim_day_bp"`
+	} `yaml:"use"`
 	Income []struct {
 		Category string `yaml:"category"`
 		Ex       int64  `yaml:"ex"`
@@ -32,6 +36,7 @@ type item21Case struct {
 	Want struct {
 		GrossRent   int64            `yaml:"gross_rent"`
 		OtherIncome int64            `yaml:"other_income"`
+		Totals      map[string]int64 `yaml:"totals"` // omitted: same as deductions
 		Deductions  map[string]int64 `yaml:"deductions"`
 		Warnings    []string         `yaml:"warnings"`
 	} `yaml:"want"`
@@ -63,7 +68,7 @@ func TestItem21Table(t *testing.T) {
 				dep = append(dep, item)
 			}
 
-			got := Item21(income, bills, dep, c.FY)
+			got := Item21(income, bills, dep, c.FY, YearUse{Days: c.Use.Days, ClaimDayBP: c.Use.ClaimDayBP})
 			if int64(got.GrossRent) != c.Want.GrossRent || int64(got.OtherIncome) != c.Want.OtherIncome {
 				t.Errorf("%s: %q: income = %d/%d, want %d/%d", path, c.Name, got.GrossRent, got.OtherIncome, c.Want.GrossRent, c.Want.OtherIncome)
 			}
@@ -77,6 +82,24 @@ func TestItem21Table(t *testing.T) {
 			}
 			if !reflect.DeepEqual(gotDed, want) {
 				t.Errorf("%s: %q: deductions = %v, want %v", path, c.Name, gotDed, want)
+			}
+			gotTotals := map[string]int64{}
+			for l, v := range got.Totals {
+				gotTotals[string(l)] = int64(v)
+			}
+			wantTotals := c.Want.Totals
+			if wantTotals == nil {
+				wantTotals = want
+			}
+			if !reflect.DeepEqual(gotTotals, wantTotals) {
+				t.Errorf("%s: %q: totals = %v, want %v", path, c.Name, gotTotals, wantTotals)
+			}
+			var private int64
+			for l, v := range wantTotals {
+				private += v - want[l]
+			}
+			if int64(got.PrivateTotal()) != private {
+				t.Errorf("%s: %q: private total = %d, want %d", path, c.Name, got.PrivateTotal(), private)
 			}
 			if len(got.Warnings) != len(c.Want.Warnings) || (len(got.Warnings) > 0 && !reflect.DeepEqual(got.Warnings, c.Want.Warnings)) {
 				t.Errorf("%s: %q: warnings = %q, want %q", path, c.Name, got.Warnings, c.Want.Warnings)

@@ -188,6 +188,10 @@ var checkDefs = []checkDef{
 		itemLink: func(it CheckItem, _ *int64) string { return "/properties/" + idStr(it.ID) + "/bills" },
 		itemFY:   true,
 	},
+	{
+		key: "unexplained_days", title: "Days with no lease or owner stay", severity: "warning",
+		run: unexplainedDays,
+	},
 }
 
 // Checklist runs every pre-lodgement check for orgID's financial year fy
@@ -271,6 +275,49 @@ func runCheck(ctx context.Context, q core.Querier, def checkDef, r checkRange, r
 		res.Items = append(res.Items, it)
 	}
 	return rows.Err()
+}
+
+// unexplainedDays finds properties with days in the year so far that have
+// neither a lease nor an owner stay. The reports claim those days in full,
+// which is right only if the property was available to rent.
+func unexplainedDays(ctx context.Context, q core.Querier, r checkRange) ([]CheckItem, error) {
+	props, err := ListProperties(ctx, q, r.orgID)
+	if err != nil {
+		return nil, err
+	}
+	to := r.to
+	if r.today.Before(to) {
+		to = r.today
+	}
+	use, err := loadYearUse(ctx, q, r.orgID, props, r.from, to, r.today)
+	if err != nil {
+		return nil, err
+	}
+	var items []CheckItem
+	for _, p := range props {
+		days, first := 0, ""
+		for _, s := range use[p.ID].Segments {
+			if s.State != UseVacant {
+				continue
+			}
+			if days == 0 {
+				first = s.From.Format(dateLayout)
+			}
+			days += s.Days
+		}
+		if days == 0 {
+			continue
+		}
+		unit := "days"
+		if days == 1 {
+			unit = "day"
+		}
+		items = append(items, CheckItem{
+			ID: p.ID, Label: fmt.Sprintf("%s: %d %s", p.Name, days, unit), Date: &first, PropertyID: &p.ID,
+			Link: "/properties/" + idStr(p.ID) + "?fy=" + strconv.Itoa(r.fy),
+		})
+	}
+	return items, nil
 }
 
 // unissuedRent finds the year's rent periods that were never invoiced:

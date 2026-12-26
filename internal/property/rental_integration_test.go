@@ -115,7 +115,7 @@ func TestRentalReportCSV(t *testing.T) {
 		t.Errorf("Content-Disposition = %q", got)
 	}
 	lines := strings.Split(strings.TrimSpace(string(rr.Body)), "\n")
-	if lines[0] != "property,section,date,category,item21_label,description,supplier,incl_gst,gst,ex_gst,receipt" {
+	if lines[0] != "property,section,date,category,item21_label,description,supplier,incl_gst,gst,ex_gst,receipt,private,claimable" {
 		t.Fatalf("header = %q", lines[0])
 	}
 	if !strings.Contains(string(rr.Body), "Cottage,expense,2026-08-01,Council rates,council_rates,Council rates bill,,800.00,0.00,800.00,") {
@@ -124,8 +124,128 @@ func TestRentalReportCSV(t *testing.T) {
 
 	rr = s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/item21?fy=2027&format=csv", nil)
 	lines = strings.Split(strings.TrimSpace(string(rr.Body)), "\n")
-	if rr.Code != http.StatusOK || lines[0] != "property,label,amount" || !strings.Contains(string(rr.Body), "Cottage,Council rates,800.00") {
+	if rr.Code != http.StatusOK || lines[0] != "property,label,amount,total,private" || !strings.Contains(string(rr.Body), "Cottage,Council rates,800.00") {
 		t.Fatalf("item21 csv: %d %s", rr.Code, rr.Body)
+	}
+}
+
+// TestRentalReportsSplitOwnerUse covers a property leased all year with the
+// owner in half of it for the first 184 days: 74.79% of shared costs are
+// claimable, agent fees all are, and rent is never reduced.
+func TestRentalReportsSplitOwnerUse(t *testing.T) {
+	e := testkit.New(t)
+	org, s := e.OwnerSession("acme", e.Handler())
+	tenant := e.Contact(org, testkit.Kind("tenant"), testkit.Name("Tina"))
+	p := e.Property(org, testkit.PropertyName("Shared"))
+	other := e.Property(org, testkit.PropertyName("Whole"))
+	e.Lease(org, p.ID, tenant.ID)
+	e.Lease(org, other.ID, tenant.ID)
+	rent := e.Invoice(org, tenant.ID, testkit.Amount(50000), testkit.Source("rent"), testkit.LineProperty(p.ID), testkit.Issued(testkit.Date("2026-07-01")))
+	pay(e, org, rent.ID, 50000, "2026-07-03")
+	expense(e, org, "Loan interest", 1200000, testkit.Date("2026-08-01"), &p.ID)
+	expense(e, org, "Loan interest", 1200000, testkit.Date("2027-02-01"), &p.ID)
+	expense(e, org, "Agent & advertising fees", 200000, testkit.Date("2026-08-02"), &p.ID)
+	expense(e, org, "Equipment", 320000, testkit.Date("2026-08-10"), &p.ID)
+	expense(e, org, "Council rates", 80000, testkit.Date("2026-08-01"), &other.ID)
+	if _, err := property.CreateDepreciationItem(e.Ctx, e.Pool, org.ID, aircon(p.ID)); err != nil {
+		t.Fatal(err)
+	}
+	pnl := func() string {
+		rr := s.Do(http.MethodGet, "/api/v1/orgs/acme/reports/pnl?from=2026-07-01&to=2027-06-30", nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("pnl: %d %s", rr.Code, rr.Body)
+		}
+		return string(rr.Body)
+	}
+	before := pnl()
+	e.OwnerStay(org, p.ID, "2026-07-01", "2026-12-31", 5000)
+	if after := pnl(); after != before {
+		t.Errorf("an owner stay changed the P&L:\n%s\n%s", before, after)
+	}
+
+	rr := s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/accountant?fy=2027", nil)
+	var body struct {
+		Properties []struct {
+			Name            string           `json:"name"`
+			GrossRent       int64            `json:"gross_rent"`
+			Totals          map[string]int64 `json:"totals"`
+			Deductions      map[string]int64 `json:"deductions"`
+			TotalDeductions int64            `json:"total_deductions"`
+			PrivateTotal    int64            `json:"private_total"`
+			Net             int64            `json:"net"`
+			Use             struct {
+				ClaimBP  int   `json:"claim_bp"`
+				Segments []any `json:"segments"`
+			} `json:"use"`
+			Expenses []struct {
+				Label     string `json:"item21_label"`
+				Claimable *int64 `json:"claimable"`
+			} `json:"expenses"`
+			Capital      []map[string]any `json:"capital"`
+			Depreciation []struct {
+				Amount    int64 `json:"amount"`
+				Claimable int64 `json:"claimable"`
+			} `json:"depreciation"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(rr.Body, &body); err != nil || len(body.Properties) != 2 {
+		t.Fatalf("accountant: %d %v %s", rr.Code, err, rr.Body)
+	}
+	got, whole := body.Properties[0], body.Properties[1]
+	// 45000 * 273/365 = 33657.5..., each 1200000 half = 897534.2...
+	wantDeductions := map[string]int64{"interest": 2 * 897534, "agent_fees": 200000, "capital_allowances": 33658}
+	wantTotals := map[string]int64{"interest": 2400000, "agent_fees": 200000, "capital_allowances": 45000}
+	if fmt.Sprint(got.Deductions) != fmt.Sprint(wantDeductions) || fmt.Sprint(got.Totals) != fmt.Sprint(wantTotals) {
+		t.Errorf("deductions = %v of %v, want %v of %v", got.Deductions, got.Totals, wantDeductions, wantTotals)
+	}
+	claimable := int64(2*897534 + 200000 + 33658)
+	if got.GrossRent != 50000 || got.TotalDeductions != claimable || got.PrivateTotal != 2645000-claimable || got.Net != 50000-claimable {
+		t.Errorf("rent/deductions/private/net = %d/%d/%d/%d", got.GrossRent, got.TotalDeductions, got.PrivateTotal, got.Net)
+	}
+	if got.Use.ClaimBP != 7479 || len(got.Use.Segments) != 2 {
+		t.Errorf("use = %+v", got.Use)
+	}
+	sums := map[string]int64{}
+	for _, l := range got.Expenses {
+		if l.Claimable == nil {
+			t.Fatalf("expense line without claimable: %s", rr.Body)
+		}
+		sums[l.Label] += *l.Claimable
+	}
+	if sums["interest"] != got.Deductions["interest"] || sums["agent_fees"] != got.Deductions["agent_fees"] {
+		t.Errorf("claimable lines sum to %v, deductions are %v", sums, got.Deductions)
+	}
+	if len(got.Depreciation) != 1 || got.Depreciation[0].Claimable != 33658 {
+		t.Errorf("depreciation = %+v", got.Depreciation)
+	}
+	if _, ok := got.Capital[0]["claimable"]; ok {
+		t.Errorf("capital line has a claimable amount: %v", got.Capital[0])
+	}
+	if whole.PrivateTotal != 0 || whole.TotalDeductions != 80000 || whole.Use.ClaimBP != 10000 {
+		t.Errorf("the other property was split: %+v", whole)
+	}
+
+	csv := string(s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/item21?fy=2027&format=csv", nil).Body)
+	for _, row := range []string{
+		"Shared,Gross rent,500.00,500.00,0.00\n",
+		"Shared,Interest on loans,17950.68,24000.00,6049.32\n",
+		"Shared,Property agent fees/commission,2000.00,2000.00,0.00\n",
+		"Whole,Council rates,800.00,800.00,0.00\n",
+	} {
+		if !strings.Contains(csv, row) {
+			t.Errorf("item21 csv lacks %q:\n%s", row, csv)
+		}
+	}
+	csv = string(s.Do(http.MethodGet, "/api/v1/orgs/acme/rental-reports/accountant?fy=2027&format=csv", nil).Body)
+	for _, row := range []string{
+		"500.00,0.00,500.00,,0.00,500.00\n",
+		"Shared,expense,2026-08-01,Loan interest,interest,Loan interest bill,,12000.00,0.00,12000.00,,3024.66,8975.34\n",
+		"Shared,capital,2026-08-10,Equipment,,Equipment bill,,3200.00,0.00,3200.00,,,\n",
+		"450.00,0.00,450.00,,113.42,336.58\n",
+	} {
+		if !strings.Contains(csv, row) {
+			t.Errorf("accountant csv lacks %q:\n%s", row, csv)
+		}
 	}
 }
 

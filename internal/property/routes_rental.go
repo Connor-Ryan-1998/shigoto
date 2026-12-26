@@ -56,6 +56,9 @@ type billLineJSON struct {
 	ExGST         int64             `json:"ex_gst"`
 	ReceiptFileID *int64            `json:"receipt_file_id"`
 	ReceiptName   string            `json:"receipt_name"`
+	// Claimable is the deductible part of ExGST, set only on the
+	// accountant report's expense lines.
+	Claimable *int64 `json:"claimable,omitempty"`
 }
 
 func billToJSON(b BillLine) billLineJSON {
@@ -131,15 +134,23 @@ type depreciationLineJSON struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
 	Amount int64  `json:"amount"`
+	// Claimable is the deductible part of Amount.
+	Claimable int64 `json:"claimable"`
 }
 
 type item21PropertyJSON struct {
-	PropertyID      int64            `json:"property_id"`
-	Name            string           `json:"name"`
-	GrossRent       int64            `json:"gross_rent"`
-	OtherIncome     int64            `json:"other_income"`
+	PropertyID  int64  `json:"property_id"`
+	Name        string `json:"name"`
+	GrossRent   int64  `json:"gross_rent"`
+	OtherIncome int64  `json:"other_income"`
+	// Use is how the property was used through the year. Totals are the
+	// full costs by label, Deductions their claimable part, and
+	// PrivateTotal the difference.
+	Use             useJSON          `json:"use"`
+	Totals          map[string]int64 `json:"totals"`
 	Deductions      map[string]int64 `json:"deductions"`
 	TotalDeductions int64            `json:"total_deductions"`
+	PrivateTotal    int64            `json:"private_total"`
 	Net             int64            `json:"net"`
 	Warnings        []string         `json:"warnings"`
 }
@@ -152,11 +163,12 @@ type accountantPropertyJSON struct {
 	Depreciation []depreciationLineJSON `json:"depreciation"`
 }
 
-func item21JSON(rp rentalProperty, res Item21Result) item21PropertyJSON {
+func item21JSON(rp rentalProperty, res Item21Result, fy int) item21PropertyJSON {
 	out := item21PropertyJSON{
 		PropertyID: rp.Property.ID, Name: rp.Property.Name,
 		GrossRent: int64(res.GrossRent), OtherIncome: int64(res.OtherIncome),
-		Deductions: map[string]int64{}, TotalDeductions: int64(res.TotalDeductions()),
+		Use: useToJSON(rp.Use, fy), Totals: map[string]int64{},
+		Deductions: map[string]int64{}, TotalDeductions: int64(res.TotalDeductions()), PrivateTotal: int64(res.PrivateTotal()),
 		Warnings: res.Warnings,
 	}
 	if out.Warnings == nil {
@@ -165,12 +177,15 @@ func item21JSON(rp rentalProperty, res Item21Result) item21PropertyJSON {
 	for l, v := range res.Deductions {
 		out.Deductions[string(l)] = int64(v)
 	}
+	for l, v := range res.Totals {
+		out.Totals[string(l)] = int64(v)
+	}
 	out.Net = out.GrossRent + out.OtherIncome - out.TotalDeductions
 	return out
 }
 
 func accountantJSON(rp rentalProperty, res Item21Result, fy int) accountantPropertyJSON {
-	out := accountantPropertyJSON{item21PropertyJSON: item21JSON(rp, res),
+	out := accountantPropertyJSON{item21PropertyJSON: item21JSON(rp, res, fy),
 		Income: []incomeJSON{}, Expenses: []billLineJSON{}, Capital: []billLineJSON{}, Depreciation: []depreciationLineJSON{}}
 	for _, row := range rp.Income {
 		out.Income = append(out.Income, incomeJSON{
@@ -182,12 +197,16 @@ func accountantJSON(rp rentalProperty, res Item21Result, fy int) accountantPrope
 		if b.Capital {
 			out.Capital = append(out.Capital, billToJSON(b))
 		} else {
-			out.Expenses = append(out.Expenses, billToJSON(b))
+			line := billToJSON(b)
+			claimable := int64(rp.Use.Claim(b.Ex, b.item21()))
+			line.Claimable = &claimable
+			out.Expenses = append(out.Expenses, line)
 		}
 	}
 	for _, item := range rp.Depreciation {
 		if amount := item.AmountFor(fy); amount != 0 {
-			out.Depreciation = append(out.Depreciation, depreciationLineJSON{ItemID: item.ID, Name: item.Name, Type: item.Type, Amount: int64(amount)})
+			out.Depreciation = append(out.Depreciation, depreciationLineJSON{ItemID: item.ID, Name: item.Name, Type: item.Type, Amount: int64(amount),
+				Claimable: int64(rp.Use.Claim(amount, item.item21()))})
 		}
 	}
 	return out
@@ -242,7 +261,7 @@ func rentalReportHandler(w http.ResponseWriter, r *http.Request, d module.Deps) 
 		propertyID = &id
 	}
 	orgID := auth.From(r.Context()).OrgID
-	props, from, to, err := loadRental(r.Context(), d.Pool, orgID, propertyID, fy)
+	props, from, to, err := loadRental(r.Context(), d.Pool, orgID, propertyID, fy, today(d))
 	if err != nil {
 		module.WriteCoreError(w, err)
 		return
@@ -254,9 +273,9 @@ func rentalReportHandler(w http.ResponseWriter, r *http.Request, d module.Deps) 
 	}
 	var list []any
 	for _, rp := range props {
-		res := Item21(rp.Income, rp.Bills, rp.Depreciation, fy)
+		res := Item21(rp.Income, rp.Bills, rp.Depreciation, fy, rp.Use)
 		if kind == "item21" {
-			list = append(list, item21JSON(rp, res))
+			list = append(list, item21JSON(rp, res, fy))
 		} else {
 			list = append(list, accountantJSON(rp, res, fy))
 		}
@@ -274,21 +293,22 @@ func writeRentalCSV(w http.ResponseWriter, kind string, fy int, props []rentalPr
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="rental-%s-FY%d.csv"`, kind, fy))
 	cw := csv.NewWriter(w)
 	if kind == "item21" {
-		_ = cw.Write([]string{"property", "label", "amount"})
+		_ = cw.Write([]string{"property", "label", "amount", "total", "private"})
 		for _, rp := range props {
-			res := Item21(rp.Income, rp.Bills, rp.Depreciation, fy)
+			res := Item21(rp.Income, rp.Bills, rp.Depreciation, fy, rp.Use)
 			name := reports.CSVSafe(rp.Property.Name)
-			_ = cw.Write([]string{name, "Gross rent", formatDollars(res.GrossRent)})
-			_ = cw.Write([]string{name, "Other rental related income", formatDollars(res.OtherIncome)})
+			_ = cw.Write([]string{name, "Gross rent", formatDollars(res.GrossRent), formatDollars(res.GrossRent), formatDollars(0)})
+			_ = cw.Write([]string{name, "Other rental related income", formatDollars(res.OtherIncome), formatDollars(res.OtherIncome), formatDollars(0)})
 			for _, l := range orderedDeductions(res) {
-				_ = cw.Write([]string{name, core.Item21Title(l), formatDollars(res.Deductions[l])})
+				_ = cw.Write([]string{name, core.Item21Title(l), formatDollars(res.Deductions[l]),
+					formatDollars(res.Totals[l]), formatDollars(res.Totals[l] - res.Deductions[l])})
 			}
 		}
 		cw.Flush()
 		return
 	}
 
-	_ = cw.Write([]string{"property", "section", "date", "category", "item21_label", "description", "supplier", "incl_gst", "gst", "ex_gst", "receipt"})
+	_ = cw.Write([]string{"property", "section", "date", "category", "item21_label", "description", "supplier", "incl_gst", "gst", "ex_gst", "receipt", "private", "claimable"})
 	safe := reports.CSVSafe
 	for _, rp := range props {
 		name := safe(rp.Property.Name)
@@ -298,31 +318,28 @@ func writeRentalCSV(w http.ResponseWriter, kind string, fy int, props []rentalPr
 				desc = "Invoice " + row.InvoiceLabel
 			}
 			_ = cw.Write([]string{name, "income", row.PaidOn.Format(dateLayout), safe(row.Category), "", desc, "",
-				formatDollars(row.Incl), formatDollars(row.GST), formatDollars(row.Ex), ""})
+				formatDollars(row.Incl), formatDollars(row.GST), formatDollars(row.Ex), "",
+				formatDollars(0), formatDollars(row.Ex)})
 		}
 		for _, b := range rp.Bills {
-			section, label := "expense", ""
-			if b.Capital {
-				section = "capital"
-			} else if b.Label != nil {
-				label = string(*b.Label)
-			} else {
-				label = string(core.Item21Sundry)
+			// Capital lines aren't deducted, so they have no split.
+			section, label, private, claimable := "capital", "", "", ""
+			if !b.Capital {
+				c := rp.Use.Claim(b.Ex, b.item21())
+				section, label = "expense", string(b.item21())
+				private, claimable = formatDollars(b.Ex-c), formatDollars(c)
 			}
 			_ = cw.Write([]string{name, section, b.SpentOn.Format(dateLayout), safe(b.Category), label, safe(b.Description), safe(b.Supplier),
-				formatDollars(b.Incl), formatDollars(b.GST), formatDollars(b.Ex), safe(b.ReceiptName)})
+				formatDollars(b.Incl), formatDollars(b.GST), formatDollars(b.Ex), safe(b.ReceiptName), private, claimable})
 		}
 		for _, item := range rp.Depreciation {
 			amount := item.AmountFor(fy)
 			if amount == 0 {
 				continue
 			}
-			label := core.Item21CapitalAllowances
-			if item.Type == "capital_works" {
-				label = core.Item21CapitalWorks
-			}
-			_ = cw.Write([]string{name, "depreciation", item.InstalledOn.Format(dateLayout), item.Type, string(label), safe(item.Name), "",
-				formatDollars(amount), "0.00", formatDollars(amount), ""})
+			c := rp.Use.Claim(amount, item.item21())
+			_ = cw.Write([]string{name, "depreciation", item.InstalledOn.Format(dateLayout), item.Type, string(item.item21()), safe(item.Name), "",
+				formatDollars(amount), "0.00", formatDollars(amount), "", formatDollars(amount - c), formatDollars(c)})
 		}
 	}
 	cw.Flush()

@@ -45,6 +45,14 @@ func (i DepreciationItem) AmountFor(fy int) core.Cents {
 	return 0
 }
 
+// item21 is the rental-schedule label i's deductions count under.
+func (i DepreciationItem) item21() core.Item21Label {
+	if i.Type == "capital_works" {
+		return core.Item21CapitalWorks
+	}
+	return core.Item21CapitalAllowances
+}
+
 var depreciationTypes = map[string]bool{"capital_works": true, "plant_equipment": true}
 
 func validateDepreciation(ctx context.Context, q core.Querier, orgID int64, in DepreciationItem) error {

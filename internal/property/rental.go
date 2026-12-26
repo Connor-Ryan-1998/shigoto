@@ -28,6 +28,15 @@ type BillLine struct {
 	ReceiptName   string
 }
 
+// item21 is the rental-schedule label b counts under: its category's, or
+// Sundry when that has none.
+func (b BillLine) item21() core.Item21Label {
+	if b.Label != nil {
+		return *b.Label
+	}
+	return core.Item21Sundry
+}
+
 // Bills returns orgID's property-tagged expense lines spent in [from, to],
 // for propertyID or (nil) every property, by date.
 func Bills(ctx context.Context, q core.Querier, orgID int64, propertyID *int64, from, to time.Time) ([]BillLine, error) {
@@ -76,8 +85,20 @@ func Bills(ctx context.Context, q core.Querier, orgID int64, propertyID *int64, 
 type Item21Result struct {
 	GrossRent   core.Cents
 	OtherIncome core.Cents
-	Deductions  map[core.Item21Label]core.Cents
-	Warnings    []string
+	// Totals are the full costs by label; Deductions are their claimable
+	// part, after the owner's private use. Both have the same labels.
+	Totals     map[core.Item21Label]core.Cents
+	Deductions map[core.Item21Label]core.Cents
+	Warnings   []string
+}
+
+// PrivateTotal is the part of r's costs that isn't claimable.
+func (r Item21Result) PrivateTotal() core.Cents {
+	var total core.Cents
+	for _, v := range r.Totals {
+		total += v
+	}
+	return total - r.TotalDeductions()
 }
 
 // TotalDeductions sums r's deductions.
@@ -97,9 +118,15 @@ const rentIncomeCategory = "Rent"
 // invoices are gross rent; other property income is other rental income.
 // Capital bill lines are never deductions (they're claimed through
 // depreciation); unmapped categories count as sundry with one warning per
-// category.
-func Item21(income []reports.IncomeRow, bills []BillLine, dep []DepreciationItem, fy int) Item21Result {
-	r := Item21Result{Deductions: map[core.Item21Label]core.Cents{}}
+// category. use gives the claimable share of each cost; every line is
+// rounded on its own, so the lines sum to the totals. Income is never
+// reduced.
+func Item21(income []reports.IncomeRow, bills []BillLine, dep []DepreciationItem, fy int, use YearUse) Item21Result {
+	r := Item21Result{Totals: map[core.Item21Label]core.Cents{}, Deductions: map[core.Item21Label]core.Cents{}}
+	add := func(label core.Item21Label, amount core.Cents) {
+		r.Totals[label] += amount
+		r.Deductions[label] += use.Claim(amount, label)
+	}
 	for _, row := range income {
 		if row.Category == rentIncomeCategory {
 			r.GrossRent += row.Ex
@@ -112,28 +139,20 @@ func Item21(income []reports.IncomeRow, bills []BillLine, dep []DepreciationItem
 		if b.Capital {
 			continue
 		}
-		label := core.Item21Sundry
-		if b.Label != nil {
-			label = *b.Label
-		} else if !warned[b.Category] {
+		if b.Label == nil && !warned[b.Category] {
 			warned[b.Category] = true
 			r.Warnings = append(r.Warnings, fmt.Sprintf("Category %q has no Item 21 label; counted as Sundry", b.Category))
 		}
-		r.Deductions[label] += b.Ex
+		add(b.item21(), b.Ex)
 	}
 	for _, item := range dep {
-		amount := item.AmountFor(fy)
-		if amount == 0 {
-			continue
-		}
-		if item.Type == "capital_works" {
-			r.Deductions[core.Item21CapitalWorks] += amount
-		} else {
-			r.Deductions[core.Item21CapitalAllowances] += amount
+		if amount := item.AmountFor(fy); amount != 0 {
+			add(item.item21(), amount)
 		}
 	}
-	for label, v := range r.Deductions {
+	for label, v := range r.Totals {
 		if v == 0 {
+			delete(r.Totals, label)
 			delete(r.Deductions, label)
 		}
 	}
@@ -146,11 +165,13 @@ type rentalProperty struct {
 	Income       []reports.IncomeRow
 	Bills        []BillLine
 	Depreciation []DepreciationItem
+	Use          YearUse
 }
 
 // loadRental gathers the rental-report inputs for financial year fy, for
-// propertyID or (nil) every property in orgID, in property id order.
-func loadRental(ctx context.Context, q core.Querier, orgID int64, propertyID *int64, fy int) ([]rentalProperty, time.Time, time.Time, error) {
+// propertyID or (nil) every property in orgID, in property id order. today
+// decides whether the year is still an estimate.
+func loadRental(ctx context.Context, q core.Querier, orgID int64, propertyID *int64, fy int, today time.Time) ([]rentalProperty, time.Time, time.Time, error) {
 	month, err := reports.OrgFYStartMonth(ctx, q, orgID)
 	if err != nil {
 		return nil, time.Time{}, time.Time{}, err
@@ -183,11 +204,15 @@ func loadRental(ctx context.Context, q core.Querier, orgID int64, propertyID *in
 	if err != nil {
 		return nil, from, to, err
 	}
+	use, err := loadYearUse(ctx, q, orgID, props, from, to, today)
+	if err != nil {
+		return nil, from, to, err
+	}
 
 	index := map[int64]int{}
 	out := make([]rentalProperty, len(props))
 	for i, p := range props {
-		out[i].Property = p
+		out[i].Property, out[i].Use = p, use[p.ID]
 		index[p.ID] = i
 	}
 	for _, row := range income {

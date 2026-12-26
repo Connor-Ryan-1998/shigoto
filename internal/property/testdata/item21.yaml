@@ -32,3 +32,38 @@
     - {type: capital_works, amounts: [{fy: 2027, amount: 750000}]}
     - {type: capital_works, amounts: [{fy: 2028, amount: 1}]}
   want: {deductions: {capital_allowances: 45000, capital_works: 750000}}
+
+# use is the year's claimable share: 2730000 / (365 * 10000) is 74.79%, a
+# property leased all year with the owner in half of it for 184 days.
+- name: shared costs are split and tenancy costs are not
+  fy: 2027
+  use: {days: 365, claim_day_bp: 2730000}
+  income: [{category: Rent, ex: 100000}]
+  bills:
+    - {category: Loan interest, label: interest, ex: 2400000}
+    - {category: Agent fees, label: agent_fees, ex: 200000}
+    - {category: Travel, ex: 120000}
+  depreciation: [{type: capital_works, amounts: [{fy: 2027, amount: 750000}]}]
+  want:
+    gross_rent: 100000
+    totals: {interest: 2400000, agent_fees: 200000, sundry: 120000, capital_works: 750000}
+    deductions: {interest: 1795068, agent_fees: 200000, sundry: 89753, capital_works: 560959}
+    warnings: ['Category "Travel" has no Item 21 label; counted as Sundry']
+
+- name: each line is rounded on its own
+  fy: 2027
+  use: {days: 365, claim_day_bp: 2730000}
+  bills:
+    - {category: Loan interest, label: interest, ex: 100}
+    - {category: Loan interest, label: interest, ex: 100}
+    - {category: Loan interest, label: interest, ex: 100}
+  want: {totals: {interest: 300}, deductions: {interest: 225}}
+
+- name: a fully private cost stays visible at zero
+  fy: 2027
+  use: {days: 365, claim_day_bp: 0}
+  bills:
+    - {category: Council rates, label: council_rates, ex: 80000}
+    - {category: Water, label: water, ex: 5000}
+    - {category: Water, label: water, ex: -5000}
+  want: {totals: {council_rates: 80000}, deductions: {council_rates: 0}}

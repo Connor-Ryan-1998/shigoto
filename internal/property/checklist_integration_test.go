@@ -26,7 +26,7 @@ var checklistToday = testkit.Date("2026-07-02")
 var checklistOrder = []string{
 	"unmatched_bank_lines", "unissued_rent_drafts", "rent_owing", "missing_receipts",
 	"unmapped_categories", "no_rent_received", "capital_lines_review", "missing_depreciation",
-	"borrowing_costs_over_100",
+	"borrowing_costs_over_100", "unexplained_days",
 }
 
 func checklist(t *testing.T, e *testkit.Env, org core.Org, reconEnabled bool) map[string]property.CheckResult {
@@ -300,7 +300,7 @@ func TestChecklistRouteReconGating(t *testing.T) {
 	if err := json.Unmarshal(rr.Body, &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Checks) != 9 || body.Checks[0].Check != "unmatched_bank_lines" || body.Checks[0].Status != "unavailable" {
+	if len(body.Checks) != len(checklistOrder) || body.Checks[0].Check != "unmatched_bank_lines" || body.Checks[0].Status != "unavailable" {
 		t.Fatalf("checks = %+v", body.Checks)
 	}
 }
@@ -349,5 +349,56 @@ func TestChecklistMissedRentRun(t *testing.T) {
 	}
 	if r.Items[0].Date == nil || *r.Items[0].Date != "2026-07-13" || r.Items[0].Link != "/leases/"+itoa(lease.ID) || r.Items[0].Amount == nil || *r.Items[0].Amount != 50000 {
 		t.Errorf("first item = %+v", r.Items[0])
+	}
+}
+
+// unexplained runs only the unexplained_days check for fy as of today,
+// without the reconciliation module.
+func unexplained(t *testing.T, e *testkit.Env, org core.Org, fy int, today string) property.CheckResult {
+	t.Helper()
+	results, err := property.Checklist(e.Ctx, e.Pool, org.ID, fy, testkit.Date(today), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return results[len(results)-1]
+}
+
+func TestChecklistUnexplainedDays(t *testing.T) {
+	e := testkit.New(t)
+	org := e.Org("acme")
+	tenant := e.Contact(org, testkit.Kind("tenant"), testkit.Name("Tina"))
+	gap := e.Property(org, testkit.PropertyName("Gap"))
+	covered := e.Property(org, testkit.PropertyName("Covered"))
+	bought := e.Property(org, testkit.PropertyName("Bought"))
+	e.Lease(org, gap.ID, tenant.ID, testkit.Start(testkit.Date("2026-07-13")))
+	lease := e.Lease(org, covered.ID, tenant.ID)
+	if _, err := property.TerminateLease(e.Ctx, e.Pool, org.ID, lease.ID, testkit.Date("2026-09-30")); err != nil {
+		t.Fatal(err)
+	}
+	e.OwnerStay(org, covered.ID, "2026-10-01", "", 10000)
+	if _, err := e.Pool.Exec(e.Ctx, `UPDATE properties SET settlement_date = '2026-08-01' WHERE id = $1`, bought.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bought has one day, its settlement; Gap is empty for 1 to 12 July.
+	r := unexplained(t, e, org, 2027, "2026-08-01")
+	if r.Check != "unexplained_days" || r.Title != "Days with no lease or owner stay" || r.Severity != "warning" || r.Status != "fail" || r.Count != 2 {
+		t.Fatalf("result = %+v", r)
+	}
+	for i, want := range []struct {
+		id          int64
+		label, date string
+	}{{gap.ID, "Gap: 12 days", "2026-07-01"}, {bought.ID, "Bought: 1 day", "2026-08-01"}} {
+		it := r.Items[i]
+		if it.ID != want.id || it.Label != want.label || it.Date == nil || *it.Date != want.date || it.Link != "/properties/"+itoa(want.id)+"?fy=2027" {
+			t.Errorf("item %d = %+v, want %+v", i, it, want)
+		}
+	}
+	// Only days up to today count, and none in a year that hasn't started.
+	if r := unexplained(t, e, org, 2027, "2026-07-02"); r.Count != 1 || r.Items[0].Label != "Gap: 2 days" {
+		t.Errorf("early in the year = %+v", r)
+	}
+	if r := unexplained(t, e, org, 2028, "2026-08-01"); r.Status != "pass" {
+		t.Errorf("a future year = %+v", r)
 	}
 }
