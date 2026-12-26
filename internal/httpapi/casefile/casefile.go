@@ -61,8 +61,10 @@ type Seed struct {
 	// StrataForecasts are forecast settings keyed by seed scheme name.
 	StrataForecasts map[string]SeedStrataForecast `yaml:"strata_forecasts"`
 	Leases          map[string]SeedLease          `yaml:"leases"`
-	Payments        map[string]SeedPayment        `yaml:"payments"`
-	Tickets         map[string]SeedTicket         `yaml:"tickets"`
+	// OwnerStays are periods the owner lived in a seed property.
+	OwnerStays map[string]SeedOwnerStay `yaml:"owner_stays"`
+	Payments   map[string]SeedPayment   `yaml:"payments"`
+	Tickets    map[string]SeedTicket    `yaml:"tickets"`
 	// Work are work items other than repairs, seeded after Tickets.
 	Work      map[string]SeedWork     `yaml:"work"`
 	WorkTasks map[string]SeedWorkTask `yaml:"work_tasks"`
@@ -245,6 +247,17 @@ type SeedLease struct {
 	RentRun   bool     `yaml:"rent_run"`
 	// Terminated (YYYY-MM-DD) sets the lease's termination date.
 	Terminated string `yaml:"terminated"`
+}
+
+// SeedOwnerStay is a period the owner lived in the seed property Property,
+// from Start to End (YYYY-MM-DD; empty End is open-ended), using UseBP
+// basis points of the home.
+type SeedOwnerStay struct {
+	Org      string `yaml:"org"`
+	Property string `yaml:"property"`
+	Start    string `yaml:"start"`
+	End      string `yaml:"end"`
+	UseBP    int    `yaml:"use_bp"`
 }
 
 // SeedTicket is a maintenance ticket on the seed lease Lease raised by the
@@ -438,6 +451,7 @@ func (s Seed) seedNames() map[string]string {
 	add("strata_assets", sortedKeys(s.StrataAssets))
 	add("properties", sortedKeys(s.Properties))
 	add("leases", sortedKeys(s.Leases))
+	add("owner_stays", sortedKeys(s.OwnerStays))
 	add("payments", sortedKeys(s.Payments))
 	add("tickets", sortedKeys(s.Tickets))
 	var visits []string
@@ -520,6 +534,7 @@ func (f File) Validate() error {
 		{"strata_assets", sortedKeys(s.StrataAssets)},
 		{"properties", sortedKeys(s.Properties)},
 		{"leases", sortedKeys(s.Leases)},
+		{"owner_stays", sortedKeys(s.OwnerStays)},
 		{"payments", sortedKeys(s.Payments)},
 		{"tickets", sortedKeys(s.Tickets)},
 		{"work", sortedKeys(s.Work)},
@@ -772,6 +787,22 @@ func (f File) Validate() error {
 		}
 		if l.Rent < 0 {
 			seedErr("%s: negative rent %d", where, l.Rent)
+		}
+	}
+	for _, name := range sortedKeys(s.OwnerStays) {
+		st := s.OwnerStays[name]
+		where := "owner_stays." + name
+		checkOrg(where, st.Org)
+		if p, ok := s.Properties[st.Property]; !ok {
+			seedErr("%s: property: unknown property %q", where, st.Property)
+		} else if p.Org != st.Org {
+			seedErr("%s: property: property %q is in org %q, not %q", where, st.Property, p.Org, st.Org)
+		}
+		if _, err := time.Parse(time.DateOnly, st.Start); err != nil {
+			seedErr("%s: start %q is not YYYY-MM-DD", where, st.Start)
+		}
+		if _, err := time.Parse(time.DateOnly, st.End); st.End != "" && err != nil {
+			seedErr("%s: end %q is not YYYY-MM-DD", where, st.End)
 		}
 	}
 	for _, name := range sortedKeys(s.Payments) {

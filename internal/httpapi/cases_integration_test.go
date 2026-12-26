@@ -234,6 +234,10 @@ func seedCaseWorld(t *testing.T, s casefile.Seed) *caseWorld {
 			leaseInvoices[name] = e.IssueRent(orgs[l.Org], lease)
 		}
 	}
+	for _, name := range sortedKeys(s.OwnerStays) {
+		st := s.OwnerStays[name]
+		ids[name] = e.OwnerStay(orgs[st.Org], ids[st.Property], st.Start, st.End, st.UseBP).ID
+	}
 	for _, name := range sortedKeys(s.Payments) {
 		p := s.Payments[name]
 		invoices := leaseInvoices[p.Lease]

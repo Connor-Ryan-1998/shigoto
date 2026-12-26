@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"shigoto/internal/billing"
 	"shigoto/internal/core"
+	"shigoto/internal/module"
 	"shigoto/internal/payments"
 	"shigoto/internal/property"
 	"shigoto/internal/storage"
@@ -272,6 +275,27 @@ func (e *Env) Lease(org core.Org, propertyID, tenantContactID int64, opts ...Lea
 		return property.Lease{}
 	}
 	return l
+}
+
+// OwnerStay records the owner living in propertyID from start to end
+// (2006-01-02; an empty end is open-ended), using useBP basis points of it.
+func (e *Env) OwnerStay(org core.Org, propertyID int64, start, end string, useBP int) property.OwnerStay {
+	e.T.Helper()
+	in := property.OwnerStay{PropertyID: propertyID, StartDate: Date(start), UseBP: useBP}
+	if end != "" {
+		d := Date(end)
+		in.EndDate = &d
+	}
+	var s property.OwnerStay
+	err := module.RunInTx(e.Ctx, e.Pool, func(tx pgx.Tx) error {
+		var err error
+		s, err = property.CreateOwnerStay(e.Ctx, tx, org.ID, in)
+		return err
+	})
+	if err != nil {
+		e.T.Fatalf("creating owner stay on property %d in %s: %v", propertyID, org.Slug, err)
+	}
+	return s
 }
 
 // IssueRent runs rent for lease as of its start date and issues every

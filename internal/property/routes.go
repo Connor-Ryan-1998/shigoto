@@ -99,6 +99,7 @@ func dashboardSection(ctx context.Context, q core.Querier, orgID int64, today ti
 
 func registerRoutes(mux *http.ServeMux, d module.Deps) {
 	registerDetailRoutes(mux, d)
+	registerOwnerStayRoutes(mux, d)
 	registerRentalRoutes(mux, d)
 	registerStatementRoutes(mux, d)
 	registerMaintenanceRoutes(mux, d)

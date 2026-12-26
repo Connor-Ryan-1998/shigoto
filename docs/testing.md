@@ -73,6 +73,7 @@ cases:
   `next_due_fy`), `expenses` (one line in a named default category:
   `org`, `category`, `amount`; spent 2026-11-01), `strata_forecasts` (keyed by scheme; `opening`, `as_at`,
   `method`), `properties` (optional `strata_scheme` link), `leases`,
+  `owner_stays` (`property`, `start`, `use_bp`; optional `end`),
   `work` (a work item other than a repair: `property`, `title`; optional
   `type`, `strata`, `status`, `note`, `shared_note`), `work_tasks` (`work`,
   `title`; optional `due` as a date or `today`, `status`, `note`,
